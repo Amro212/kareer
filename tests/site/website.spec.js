@@ -115,6 +115,28 @@ test('hero motion is staggered without fading content and respects reduced motio
   expect((await appearance()).map(({ animationName }) => animationName)).toEqual(['none', 'none', 'none']);
 });
 
+test('the mobile headline folds while staying readable without the site script', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/assets/main-*.js', route => route.abort());
+  await page.addInitScript(() => {
+    document.addEventListener('animationstart', event => {
+      if (event.animationName !== 'hero-fold') return;
+      const fold = event.target.getAnimations().find(animation => animation.animationName === 'hero-fold');
+      fold.pause();
+      fold.currentTime = 0;
+    });
+  });
+  await page.goto('/');
+  const title = page.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' });
+  await expect(title).toBeVisible();
+  await expect(title).toHaveCSS('opacity', '1');
+  await expect(title).toHaveCSS('transform', /^matrix3d\(/);
+  await title.evaluate(element => element.getAnimations()[0].finish());
+  await expect(title).toHaveCSS('transform', 'none');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(title).toHaveCSS('animation-name', 'none');
+});
+
 test('a failed script load keeps prerendered install content readable', async ({ page }) => {
   await page.route('**/assets/main-*.js', route => route.abort());
   await page.goto('/');
