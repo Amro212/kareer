@@ -58,6 +58,60 @@
 
 <body>
   <div id="root"><!--app--></div>
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      let hasPlayed = false;
+      let frame;
+      let fallback;
+
+      function reset() {
+        cancelAnimationFrame(frame);
+        clearTimeout(fallback);
+        delete root.dataset.heroEntrance;
+      }
+
+      function start() {
+        if (hasPlayed || root.dataset.heroEntrance || document.hidden || reducedMotion.matches) return;
+        const heading = document.getElementById('hero-title');
+        if (!heading || heading.getBoundingClientRect().bottom <= 0) return;
+        root.dataset.heroEntrance = 'pending';
+        // Give the browser a visible frame in the starting pose before playing.
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            if (document.hidden || reducedMotion.matches) { reset(); return; }
+            clearTimeout(fallback);
+            hasPlayed = true;
+            root.dataset.heroEntrance = 'playing';
+          });
+        });
+        fallback = setTimeout(reset, 250);
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) start();
+        else if (root.dataset.heroEntrance === 'pending') reset();
+      });
+      window.addEventListener('pagehide', reset);
+      window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+          hasPlayed = false;
+          start();
+        }
+      });
+      if (document.getElementById('hero-title')) {
+        start();
+      } else {
+        const rootObserver = new MutationObserver(() => {
+          if (!document.getElementById('hero-title')) return;
+          rootObserver.disconnect();
+          start();
+        });
+        rootObserver.observe(document.getElementById('root'), { childList: true, subtree: true });
+      }
+    })();
+  </script>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 
