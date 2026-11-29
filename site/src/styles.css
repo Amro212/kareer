@@ -82,23 +82,16 @@ p { line-height: 1.65; }
 .browser-availability a { text-decoration: underline; text-underline-offset: 3px; }
 .hero-reassurance { display: flex; align-items: center; gap: 7px; margin-top: 20px; color: var(--muted-ink); font-size: 12px; }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-hero-entrance] .hero-heading { transform-origin: 50% 85%; animation: hero-fold .8s cubic-bezier(.2,.65,.25,1) backwards; }
-  :root[data-hero-entrance] .hero-heading span { animation: hero-highlight .65s ease-in-out .18s backwards; }
-  :root[data-hero-entrance] .hero-side > * { animation: hero-settle .5s cubic-bezier(.16,1,.3,1) .42s backwards; }
-  :root[data-hero-entrance] .hero-side > :is(.hero-description, .hero-explanation) { animation-delay: .28s; }
-  :root[data-hero-entrance="pending"] :is(.hero-heading, .hero-heading span, .hero-side > *) { animation-play-state: paused; }
-}
-@keyframes hero-fold {
-  from { opacity: .08; transform: translateY(.48em) rotateX(-42deg); }
-  55% { opacity: 1; }
-  to { opacity: 1; transform: none; }
+  .hero-heading span { animation: hero-highlight .6s cubic-bezier(.16,1,.3,1) both; }
+  .hero-side > * { animation: hero-settle .45s cubic-bezier(.16,1,.3,1) .22s both; }
+  .hero-side > :is(.hero-description, .hero-explanation) { animation-delay: .1s; }
 }
 @keyframes hero-highlight {
   from { background-size: 0% 100%; }
   to { background-size: 100% 100%; }
 }
 @keyframes hero-settle {
-  from { translate: 0 22px; }
+  from { translate: 0 10px; }
 }
 .demo-stage { position: relative; min-width: 0; scroll-margin-top: 30px; }
 .desk-note { position: absolute; right: 372px; top: -44px; font-family: var(--font-display); font-weight: 550; font-size: 15px; line-height: 1.1; transform: rotate(4deg); color: #606752; z-index: 2; }

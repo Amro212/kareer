@@ -83,7 +83,7 @@ test('hero heading, explanation and install link are visible before hydration', 
   const loaded = page.goto('/');
   try {
     const hero = page.locator('.hero');
-    await expect(hero.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' })).toHaveCSS('opacity', '1');
+    await expect(hero.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' })).toBeVisible();
     await expect(hero.locator('.hero-description')).toHaveCSS('opacity', '1');
     await expect(hero.locator('.hero-actions').getByRole('link', { name: 'Get Kareer' })).toBeVisible();
   } finally {
@@ -113,46 +113,6 @@ test('hero motion is staggered without fading content and respects reduced motio
   expect(frames.map(({ opacity }) => opacity)).toEqual(['1', '1', '1']);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect((await appearance()).map(({ animationName }) => animationName)).toEqual(['none', 'none', 'none']);
-});
-
-test('the mobile headline waits for a visible page and replays on history restore', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.route('**/assets/main-*.js', route => route.abort());
-  await page.addInitScript(() => {
-    let hidden = true;
-    Object.defineProperty(document, 'hidden', { get: () => hidden });
-    window.showPage = () => {
-      hidden = false;
-      document.dispatchEvent(new Event('visibilitychange'));
-    };
-    window.foldStarts = [];
-    document.addEventListener('animationstart', event => {
-      if (event.animationName !== 'hero-fold') return;
-      const { opacity, transform } = getComputedStyle(event.target);
-      window.foldStarts.push({ opacity: Number(opacity), transform });
-    });
-  });
-  await page.goto('/');
-  const title = page.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' });
-  await expect(title).toHaveCSS('animation-name', 'none');
-  await expect(title).toHaveCSS('opacity', '1');
-  await page.evaluate(() => window.showPage());
-  await expect(page.locator('html')).toHaveAttribute('data-hero-entrance', 'playing');
-  await expect.poll(() => page.evaluate(() => window.foldStarts.length)).toBe(1);
-  const start = await page.evaluate(() => window.foldStarts[0]);
-  expect(start.opacity).toBeLessThan(1);
-  expect(start.transform).toMatch(/^matrix3d\(/);
-  await expect(title).toHaveCSS('opacity', '1');
-  await expect(title).toHaveCSS('transform', 'none');
-
-  await page.evaluate(() => {
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-  });
-  await expect.poll(() => page.evaluate(() => window.foldStarts.length)).toBe(2);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(title).toHaveCSS('animation-name', 'none');
-  await expect(title).toHaveCSS('opacity', '1');
 });
 
 test('a failed script load keeps prerendered install content readable', async ({ page }) => {
