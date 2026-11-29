@@ -83,8 +83,10 @@ test('hero heading, explanation and install link are visible before hydration', 
   const loaded = page.goto('/');
   try {
     const hero = page.locator('.hero');
-    await expect(hero.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' })).toHaveCSS('opacity', '1');
-    await expect(hero.locator('.hero-description')).toHaveCSS('opacity', '1');
+    await expect(hero.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' })).toBeVisible();
+    await expect(hero.locator('#hero-title [data-reveal-visual]')).toBeVisible();
+    await expect(hero.locator('[data-hero-stage="copy"]')).toHaveCSS('opacity', '1');
+    await expect(hero.locator('[data-hero-stage="buttons"]')).toHaveCSS('opacity', '1');
     await expect(hero.locator('.hero-actions').getByRole('link', { name: 'Get Kareer' })).toBeVisible();
   } finally {
     release();
@@ -96,70 +98,54 @@ test('mobile install link is ready when the demo starts below the fold', async (
   await page.setViewportSize({ width: 390, height: 500 });
   await page.goto('/');
   await expect(page.locator('.hero-demo-entrance')).not.toBeInViewport();
+  await expect(page.locator('[data-hero-stage="buttons"]')).toHaveAttribute('data-scroll-reveal', 'done');
   await expect(page.locator('.hero-actions').getByRole('link', { name: 'Get Kareer' })).toBeVisible();
 });
 
-test('hero motion is staggered without fading content and respects reduced motion', async ({ page }) => {
-  await page.goto('/');
-  const stages = page.locator('.hero-heading span, .hero-description, .hero-actions');
-  const appearance = () => stages.evaluateAll(elements => elements.map(element => {
-    const { animationName, animationDelay, opacity } = getComputedStyle(element);
-    return { animationName, delay: Number.parseFloat(animationDelay), opacity };
-  }));
-  const frames = await appearance();
-  expect(frames.map(({ animationName }) => animationName)).toEqual(['hero-highlight', 'hero-settle', 'hero-settle']);
-  expect(frames[0].delay).toBeLessThan(frames[1].delay);
-  expect(frames[1].delay).toBeLessThan(frames[2].delay);
-  expect(frames.map(({ opacity }) => opacity)).toEqual(['1', '1', '1']);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  expect((await appearance()).map(({ animationName }) => animationName)).toEqual(['none', 'none', 'none']);
-});
-
-test('the mobile headline waits for a visible page and replays on history restore', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.route('**/assets/main-*.js', route => route.abort());
+test('the hero folds its headline lines, then reveals the demo, copy and buttons in sequence', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.addInitScript(() => {
-    let hidden = true;
-    Object.defineProperty(document, 'hidden', { get: () => hidden });
-    window.showPage = () => {
-      hidden = false;
-      document.dispatchEvent(new Event('visibilitychange'));
-    };
-    window.foldStarts = [];
-    document.addEventListener('animationstart', event => {
-      if (event.animationName !== 'hero-fold') return;
-      const { opacity, transform } = getComputedStyle(event.target);
-      window.foldStarts.push({ opacity: Number(opacity), transform });
-    });
+    window.heroStages = [];
+    window.heroFolded = false;
+    new MutationObserver(records => {
+      for (const { target, attributeName } of records) {
+        if (attributeName === 'style') {
+          if (target.matches('#hero-title [data-reveal-line]') && Number.parseFloat(target.style.getPropertyValue('--reveal-fold')) < -1) window.heroFolded = true;
+          continue;
+        }
+        const name = target.id === 'hero-title' ? 'headline' : target.dataset.heroStage;
+        const phase = target.getAttribute(attributeName);
+        if (name) window.heroStages.push(`${name}:${phase}`);
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-reveal-state', 'data-scroll-reveal', 'style'] });
   });
   await page.goto('/');
-  const title = page.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' });
-  await expect(title).toHaveCSS('animation-name', 'none');
-  await expect(title).toHaveCSS('opacity', '1');
-  await page.evaluate(() => window.showPage());
-  await expect(page.locator('html')).toHaveAttribute('data-hero-entrance', 'playing');
-  await expect.poll(() => page.evaluate(() => window.foldStarts.length)).toBe(1);
-  const start = await page.evaluate(() => window.foldStarts[0]);
-  expect(start.opacity).toBeLessThan(1);
-  expect(start.transform).toMatch(/^matrix3d\(/);
-  await expect(title).toHaveCSS('opacity', '1');
-  await expect(title).toHaveCSS('transform', 'none');
+  const lines = page.locator('#hero-title [data-reveal-line]');
+  await expect.poll(() => lines.count()).toBeGreaterThan(1);
+  const buttons = page.locator('[data-hero-stage="buttons"]');
+  await expect(buttons).toHaveAttribute('data-scroll-reveal', 'done');
+  expect(await page.evaluate(() => window.heroFolded)).toBe(true);
+  const stages = await page.evaluate(() => window.heroStages);
+  let previous = -1;
+  for (const stage of ['headline:playing', 'demo:playing', 'demo:done', 'copy:playing', 'copy:done', 'buttons:playing', 'buttons:done']) {
+    const index = stages.indexOf(stage);
+    expect(index, stage).toBeGreaterThan(previous);
+    previous = index;
+  }
 
-  await page.evaluate(() => {
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-  });
-  await expect.poll(() => page.evaluate(() => window.foldStarts.length)).toBe(2);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(title).toHaveCSS('animation-name', 'none');
-  await expect(title).toHaveCSS('opacity', '1');
+  await page.reload();
+  await expect(lines.first()).toHaveCSS('transform', 'none');
+  await expect(buttons).toHaveCSS('opacity', '1');
+  await expect(buttons).toHaveAttribute('data-scroll-reveal', 'done');
+  expect(await page.evaluate(() => window.heroStages.some(stage => stage.endsWith(':playing')))).toBe(false);
 });
 
 test('a failed script load keeps prerendered install content readable', async ({ page }) => {
   await page.route('**/assets/main-*.js', route => route.abort());
   await page.goto('/');
-  await expect(page.locator('#hero-title')).toBeVisible();
-  await expect(page.locator('.hero-actions')).toHaveCSS('opacity', '1');
+  await expect(page.locator('#hero-title [data-reveal-visual]')).toBeVisible();
+  await expect(page.locator('[data-hero-stage="buttons"]')).toHaveCSS('opacity', '1');
 });
 
 test('linked buttons retain accessible text contrast on hover and keyboard focus', async ({ page }) => {

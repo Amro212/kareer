@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { TextReveal } from '@/components/ui/text-reveal';
 import { ScrollReveal } from '@/components/scroll-reveal';
 import { Icon } from '@/components/site-icon';
 import { AutofillDemo } from '@/components/autofill-demo';
@@ -61,6 +62,9 @@ const faqs: [string, React.ReactNode][] = [
 
 function Home() {
   const [run, setRun] = useState(0);
+  const [headlinePhase, setHeadlinePhase] = useState<'waiting' | 'playing' | 'done'>('waiting');
+  const [demoDone, setDemoDone] = useState(false);
+  const [copyDone, setCopyDone] = useState(false);
   useEffect(() => {
     if (document.documentElement.dataset.entrances === 'pending') document.documentElement.dataset.entrances = 'ready';
   }, []);
@@ -71,16 +75,20 @@ function Home() {
   return <>
     <section className="hero wrap" aria-labelledby="hero-title">
       <div className="hero-copy">
-        <h1 id="hero-title" className="hero-heading">Job application autofill for <span>Chrome and Firefox</span></h1>
+        <TextReveal as="h1" id="hero-title" className="hero-heading" text="Job application autofill for Chrome and Firefox" split="line" variant="fold" duration={760} stagger={100} onRevealStateChange={setHeadlinePhase} />
         <div className="hero-side">
-          <p className="hero-description">Kareer is a browser extension that fills job application forms from your saved profile for free.</p>
-          <p className="hero-explanation">Optional AI helps answer questions and tailor résumés and cover letters. Review and edit answers, and choose when to continue or submit.</p>
-          <div className="hero-actions"><Button size="lg" className="lime-button" onClick={startDemo}>Try the demo <Icon name="play" size={17} /></Button><a href={setup} className="text-link">Get Kareer <Icon name="arrow" size={18} /></a></div>
-          <p className="browser-availability">Available on <a href={chromeStore}>Chrome</a> and <a href={firefoxStore}>Firefox</a>.</p>
-          <div className="hero-reassurance"><Icon name="code" size={15} /><span>Source available. Your profile is stored locally.</span></div>
+          <ScrollReveal active={demoDone} duration={0.22} onComplete={() => setCopyDone(true)}><div data-hero-stage="copy">
+            <p className="hero-description">Kareer is a browser extension that fills job application forms from your saved profile for free.</p>
+            <p className="hero-explanation">Optional AI helps answer questions and tailor résumés and cover letters. Review and edit answers, and choose when to continue or submit.</p>
+          </div></ScrollReveal>
+          <ScrollReveal active={copyDone} duration={0.2}><div data-hero-stage="buttons">
+            <div className="hero-actions"><Button size="lg" className="lime-button" onClick={startDemo}>Try the demo <Icon name="play" size={17} /></Button><a href={setup} className="text-link">Get Kareer <Icon name="arrow" size={18} /></a></div>
+            <p className="browser-availability">Available on <a href={chromeStore}>Chrome</a> and <a href={firefoxStore}>Firefox</a>.</p>
+            <div className="hero-reassurance"><Icon name="code" size={15} /><span>Source available. Your profile is stored locally.</span></div>
+          </div></ScrollReveal>
         </div>
       </div>
-      <ScrollReveal><div className="hero-demo-entrance"><AutofillDemo run={run} onStart={startDemo} /></div></ScrollReveal>
+      <ScrollReveal active={headlinePhase !== 'waiting'} onComplete={() => setDemoDone(true)}><div className="hero-demo-entrance" data-hero-stage="demo"><AutofillDemo run={run} onStart={startDemo} /></div></ScrollReveal>
     </section>
     <section className="compatibility wrap" id="supported-sites" aria-label="Supported application platforms"><a className="text-link" href="/compatibility/">See tested application platforms <Icon name="arrow" size={16} /></a><div className="ats-list"><span>Workday</span><span>Greenhouse</span><span>Lever</span><span>Ashby</span><span>SmartRecruiters</span></div></section>
     <section className="benefits-section wrap" id="how-it-works">
