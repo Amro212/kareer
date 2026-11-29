@@ -11,7 +11,7 @@ npm run typecheck --prefix site
 npm run preview --prefix site -- --host 127.0.0.1 --port 4177
 ```
 
-Production output is `site-dist/`. The build prerenders home, setup, pricing, compatibility,
+Production output is `site-dist/`. The build prerenders home, setup, pricing, compatibility, the Simplify comparison,
 the tailoring guide, privacy, security, terms and the 404 page. Vite copies `robots.txt`,
 `sitemap.xml` and `llms.txt` from `public/`. The build generates `pricing.md` from the
 same plan and request-cost data used by the pricing page. The build preserves the
@@ -90,7 +90,9 @@ answers and inaccessible runs visible in the sample counts.
 
 After a successful Pages deploy, check live URL statuses, redirects, canonicals,
 and search crawler access. Submit the sitemap and inspect the changed URLs in
-Google and Bing. Measure mobile home, setup, and pricing under the same conditions
+Google and Bing, including `/compare/simplify-alternative/`. Search Console URL
+Inspection applies to the owned Kareer site. Track the Chrome listing separately
+with store impressions and branded Google Search checks. Measure mobile home, setup, and pricing under the same conditions
 as the baseline. At 30, 60, and 90 days, compare search and install trends and
 repeat the AI prompts. Correct any inaccurate claims on their canonical page and
 check public store and GitHub descriptions for agreement.

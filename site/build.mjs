@@ -27,6 +27,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const [name, page] of [
       ['index.html', 'home'], ['privacy/index.html', 'privacy'], ['security/index.html', 'security'],
       ['terms/index.html', 'terms'], ['pricing/index.html', 'pricing'], ['setup/index.html', 'setup'],
+      ['compare/simplify-alternative/index.html', 'simplify-comparison'],
       ['compatibility/index.html', 'compatibility'],
       ['guides/tailor-resume-and-cover-letter/index.html', 'tailoring'], ['404.html', '404'],
     ]) {
