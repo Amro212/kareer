@@ -120,9 +120,10 @@ export function TextReveal({ text, as: Tag = "span", replayKey = 0, variant = "r
       if (mounted.length) animate(mounted, { "--reveal-opacity": 1, "--reveal-y": "0em", "--reveal-blur": "0px", "--reveal-fold": "0deg", "--reveal-scale": 1 }, { duration: 0 });
     };
   }, [token, enabled, inView, duration, variant, stagger, direction, split, lineResult]);
+  const staticLineText = split === "line" && !mountedElement;
   return <Tag {...props} ref={setHost} data-slot="text-reveal" data-reveal-state={phase} data-reveal-variant={variant} data-reveal-split={split} data-line-state={split === "line" ? !lineResult ? "measuring" : lineResult.lines ? "ready" : "prose" : undefined} data-motion-quiet={!enabled || !inView} className={cn("v-text-reveal", className)}>
-    <span className="v-text-reveal__accessible">{text}</span>
-    {split === "line" && <span aria-hidden="true" data-reveal-measure="">{text}</span>}
-    <span aria-hidden="true" data-reveal-visual="">{split === "line" ? lineResult?.lines ? lineResult.lines.map(line => <span key={`${line.start}:${line.end}`} data-reveal-unit="" data-reveal-line="">{line.text || "\u200b"}</span>) : text : split === "text" ? text && <span data-reveal-unit="">{text}</span> : text.split(/(\s+)/).map((word, index) => !word || /^\s+$/.test(word) ? word : <span key={index} data-reveal-word="" {...(split === "word" ? { "data-reveal-unit": "" } : {})}>{split === "word" ? word : Array.from(segmenter.segment(word), ({ segment }, i) => <span key={i} data-reveal-unit="">{segment}</span>)}</span>)}</span>
+    {!staticLineText && <span className="v-text-reveal__accessible">{text}</span>}
+    {split === "line" && !staticLineText && <span aria-hidden="true" data-reveal-measure="">{text}</span>}
+    <span aria-hidden={staticLineText ? undefined : true} data-reveal-visual="">{split === "line" ? lineResult?.lines ? lineResult.lines.map(line => <span key={`${line.start}:${line.end}`} data-reveal-unit="" data-reveal-line="">{line.text || "\u200b"}</span>) : text : split === "text" ? text && <span data-reveal-unit="">{text}</span> : text.split(/(\s+)/).map((word, index) => !word || /^\s+$/.test(word) ? word : <span key={index} data-reveal-word="" {...(split === "word" ? { "data-reveal-unit": "" } : {})}>{split === "word" ? word : Array.from(segmenter.segment(word), ({ segment }, i) => <span key={i} data-reveal-unit="">{segment}</span>)}</span>)}</span>
   </Tag>;
 }
