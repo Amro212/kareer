@@ -39,6 +39,7 @@ import { startFormObserver, pauseFormObserver, resumeFormObserver, stopFormObser
 import { collectRemoteFields, applyRemoteAnswers, searchRemoteOptions, listRemoteFrames, isRemoteFieldId, applyRemoteResumeUploads, locateRemoteField, inspectRemoteFields, embeddedApplicationStates } from './remote.js';
 import { createApplicationEngine } from './application.js';
 import { classifyPage } from './pageClassifier.js';
+import { jobPageEvidence } from './jobDetection.js';
 import { detectAdapter } from './adapters/index.js';
 import { rememberAnswer } from './memory.js';
 import { saveSession } from './sessions.js';
@@ -1794,12 +1795,7 @@ function checkAutoExpand() {
     userExplicitlyToggledPebble = false;
   }
   if (userExplicitlyToggledPebble || panelVisible) return false;
-  const adapter = detectAdapter();
-  const page = classifyPage();
-  const fieldCount = detectedFieldsCache.length + remoteFieldCount;
-  const isKnownAts = Boolean(adapter && adapter.id !== 'generic');
-  const isFormOrApp = page.type === 'application' || fieldCount > 0;
-  if ((isKnownAts || isFormOrApp) && page.type !== 'unrelated' && page.type !== 'listing') {
+  if (detectedFieldsCache.length && jobPageEvidence(document, { applicationOnly: true }).eligible) {
     isPebble = false;
     panelJustOpened = true;
     panelVisible = true;
@@ -1848,7 +1844,6 @@ export function refreshRemoteFieldCount({ force = false } = {}) {
       if (!force && !countsChanged && (!total || remoteFieldsCache.length)) return;
       remoteFieldCount = total;
       remoteFrameCount = frames.length;
-      checkAutoExpand();
       updatePanelDOM();
     })
     .catch(() => {});
