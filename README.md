@@ -12,7 +12,8 @@
   </p>
 
   <p>
-    <a href="https://kareer.itsamro.me/"><strong>🌐 Visit Official Website &amp; Interactive Flight Deck &rarr;</strong></a>
+    <a href="https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf"><strong>Add to Chrome</strong></a> &bull;
+    <a href="https://addons.mozilla.org/addon/kareer/"><strong>Add to Firefox</strong></a>
   </p>
 
   <p>

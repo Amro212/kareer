@@ -20,6 +20,7 @@ export default defineConfig({
       pricing: fileURLToPath(new URL('./pricing/index.html', import.meta.url)),
       setup: fileURLToPath(new URL('./setup/index.html', import.meta.url)),
       compatibility: fileURLToPath(new URL('./compatibility/index.html', import.meta.url)),
+      simplifyComparison: fileURLToPath(new URL('./compare/simplify-alternative/index.html', import.meta.url)),
       tailoring: fileURLToPath(new URL('./guides/tailor-resume-and-cover-letter/index.html', import.meta.url)),
       notFound: fileURLToPath(new URL('./404.html', import.meta.url)),
     }, output: { codeSplitting: { groups: [

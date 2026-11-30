@@ -14,6 +14,7 @@ for (const query of ['control=native', 'control=input', 'control=implicit', 'con
     if (!query.includes('steps')) {
       await expect(page.locator('#full_name')).toHaveValue(PROFILE.fullName);
       await page.locator('#full_name').fill('Reviewed name');
+      await expect(page.locator('.kr-review-value').filter({ hasText: 'Reviewed name' })).toBeVisible();
     } else await expect(page.locator('#motivation')).toHaveValue(PROFILE.savedAnswers['Why this role?']);
     await page.locator('#kr-autofill-btn').click();
     await expect(page.locator('#kr-autofill-btn')).toHaveText('Submitted');
@@ -120,6 +121,7 @@ for (const autoSubmit of [false, true]) {
         await page.locator('#kr-autofill-btn').click();
       }
       await expect(page.locator('body')).toHaveAttribute('data-submissions', '1');
+      await kr.openPanel(page);
       await expect(page.locator('#kr-autofill-btn')).toHaveText('Submitted');
     });
   }

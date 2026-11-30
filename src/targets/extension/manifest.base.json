@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Kareer",
-  "description": "Fill job application forms from your saved profile, review AI-assisted answers, and prepare tailored application documents.",
+  "name": "Kareer – Job Application Autofill",
+  "short_name": "Kareer",
+  "description": "Autofill job applications from a profile saved in your browser. Optional AI drafts answers, résumés, and cover letters.",
   "permissions": [
     "storage",
     "unlimitedStorage",

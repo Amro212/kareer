@@ -204,13 +204,21 @@ test('waits for parser-disabled state and shadow editor replacement before choos
   assert.throws(() => refreshField(old), /changed or disappeared/);
 });
 
-test('parser wait observes late shadow property changes through the quiet window', async () => {
+test('parser wait observes late shadow property changes through the quiet window', async t => {
   boot();
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const input = document.querySelector('spl-phone-field').shadowRoot.querySelector('spl-input').shadowRoot.querySelector('input');
-  let changedAt;
+  let changedAt, settledAt;
   setTimeout(() => { input.value = '4165550123'; changedAt = Date.now(); }, 25);
-  await waitForResumeParsing({ minimumMs: 0, quietMs: 50, pollMs: 5, timeoutMs: 600 });
-  assert.ok(changedAt && Date.now() - changedAt >= 45, 'shadow value changes must restart settling');
+  const pending = waitForResumeParsing({ minimumMs: 0, quietMs: 50, pollMs: 5, timeoutMs: 600 })
+    .then(() => { settledAt = Date.now(); });
+  for (let elapsed = 0; elapsed < 80; elapsed += 5) {
+    t.mock.timers.tick(5);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(changedAt, 25);
+  assert.equal(settledAt, 75, 'shadow value changes must restart the full quiet window');
+  await pending;
 });
 
 test('panel preserves both accepted widgets after parsing and on retry', async () => {

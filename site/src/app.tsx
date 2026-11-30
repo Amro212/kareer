@@ -12,7 +12,7 @@ import termsSections from './terms-content.json';
 import offers from '../../src/core/offers.json';
 import credits from '../../src/core/credits.json';
 import { creditCount, pricingPlans, requestCosts } from './pricing';
-import { Compatibility, TailoringGuide } from './guides';
+import { Compatibility, SimplifyComparison, TailoringGuide } from './guides';
 
 const github = 'https://github.com/Amro212/kareer';
 const chromeStore = 'https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf';
@@ -46,7 +46,7 @@ function Footer() {
   }, []);
   return <footer className="site-footer wrap" id="open-source">
     <div><Brand /><p>A little less busywork.<br />A little more you.</p></div>
-    <div className="footer-links"><a href={chromeStore}>Chrome Web Store</a><a href={firefoxStore}>Firefox Add-ons</a><a href={setup}>Install & setup</a><a href="/compatibility/">Compatibility</a><a href="/pricing/">Pricing</a><a href="/privacy/">Privacy</a><a href="/security/">Security</a><a href="/terms/">Terms</a><a href="/llms.txt">AI site index</a><a href={github} target="_blank" rel="noopener noreferrer">GitHub <Icon name="diagonal" size={14} /></a><a href={`${github}/issues`} target="_blank" rel="noopener noreferrer">Report a bug</a></div>
+    <div className="footer-links"><a href={chromeStore}>Chrome Web Store</a><a href={firefoxStore}>Firefox Add-ons</a><a href={setup}>Install & setup</a><a href="/compatibility/">Compatibility</a><a href="/pricing/">Pricing</a><a href="/compare/simplify-alternative/">Kareer vs. Simplify</a><a href="/privacy/">Privacy</a><a href="/security/">Security</a><a href="/terms/">Terms</a><a href="/llms.txt">AI site index</a><a href={github} target="_blank" rel="noopener noreferrer">GitHub <Icon name="diagonal" size={14} /></a><a href={`${github}/issues`} target="_blank" rel="noopener noreferrer">Report a bug</a></div>
     <div className="footer-note"><span>Made for the other side of the application.</span><span>Source available · FSL-1.1-MIT{version ? ` · v${version}` : ''}</span></div>
   </footer>;
 }
@@ -57,6 +57,7 @@ const faqs: [string, React.ReactNode][] = [
   ['Which browsers can I use?', <>Kareer is available for desktop Chrome and Firefox. Install from the <a href={chromeStore}>Chrome Web Store</a> or <a href={firefoxStore}>Mozilla Add-ons</a>. The <a href="/setup/#browser">setup guide</a> also covers building from source and loading a local copy.</>],
   ['Will it work on every application?', <>Kareer has dedicated support for Workday, Greenhouse, Lever, Ashby, and SmartRecruiters, plus a generic form engine. Application forms vary, so some fields may need your attention. See <a href="/compatibility/">tested workflows and limits</a>.</>],
   ['Does my résumé leave my browser?', <>Your profile and documents are stored locally. Employers receive the information you submit or attach. If you use optional Kareer AI, relevant context goes through Kareer’s gateway to OpenRouter and its provider. See the <a href="/privacy/#ai-transmission">privacy policy</a> for details.</>],
+  ['Why do the stores list health, location, and browsing data?', <>When you use optional Kareer AI, requests can include a saved disability disclosure, address or city, and the URL of the current application. Kareer keeps application sessions locally and does not collect device GPS or track your general browsing history. See the <a href="/privacy/#ai-transmission">AI data disclosure</a>.</>],
   ['Can I review and edit the answers?', 'Yes. Kareer distinguishes saved, inferred, guessed, verified, and unresolved values so you can review the result. You can adjust answers and control Auto Continue and Auto Submit in settings. The website demo shows all five with fictional data.'],
 ];
 
@@ -242,5 +243,5 @@ function Security() {
 
 export function App({ page = 'home' }: { page?: string }) {
   const home = page === 'home';
-  return <TooltipProvider><a className="skip-link" href="#main">Skip to content</a><Header home={home} /><main id="main">{home ? <Home /> : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : <section className="not-found wrap"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><Button asChild className="lime-button"><a href="/">Back to Kareer <Icon name="arrow" /></a></Button></section>}</main><Footer /></TooltipProvider>;
+  return <TooltipProvider><a className="skip-link" href="#main">Skip to content</a><Header home={home} /><main id="main">{home ? <Home /> : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found wrap"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><Button asChild className="lime-button"><a href="/">Back to Kareer <Icon name="arrow" /></a></Button></section>}</main><Footer /></TooltipProvider>;
 }

@@ -1385,8 +1385,23 @@ input:checked + .kr-slider:before {
   background: #e3efcf;
 }
 
+.kr-workflow-heading {
+  flex-wrap: wrap;
+}
+
+.kr-workflow-heading-details {
+  display: flex;
+  flex: 1 1 min-content;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .kr-wf-badge {
   display: inline-flex;
+  flex: none;
+  max-width: 100%;
+  margin-inline-start: auto;
   align-items: center;
   gap: 5px;
   padding: 2px 7px;
@@ -1396,7 +1411,11 @@ input:checked + .kr-slider:before {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.kr-wf-badge svg {
+  flex: none;
 }
 
 .kr-wf-badge-running {
@@ -2619,8 +2638,8 @@ function renderHomeTab() {
     ${safetyBannerHtml}
 
     <div class="kr-workflow-card kr-hero-card ${cardStateClass}">
-      <div class="kr-row">
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <div class="kr-row kr-workflow-heading">
+        <div class="kr-workflow-heading-details">
           <span class="kr-card-title">${escapeHtml(adapter.id === 'generic' ? 'Job Application' : `${adapter.label} Application`)}</span>
           <span class="kr-badge kr-badge-blue">${totalFieldCount} detected</span>
           ${strength.isMvpComplete ? `
