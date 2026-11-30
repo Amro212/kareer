@@ -1,3 +1,6 @@
+import offers from '../../src/core/offers.json';
+import { creditCount } from './pricing';
+
 const compatibility = [
   ['Workday', 'Fills profile fields, commits searchable choices, and completes existing work and education rows without duplicating them.', 'Check rows with similar employers or schools and review each step before continuing.'],
   ['Greenhouse', 'Fills saved fields on hosted and embedded forms, and attaches a saved résumé on tested file controls.', 'Some forms keep the cover letter upload manual. Check that the site accepted the résumé.'],
@@ -62,6 +65,40 @@ export function TailoringGuide() {
           <li>Choose <strong>Download PDF</strong> or <strong>Download Word</strong> from the Download menu. Use PDF or Word (.docx) based on the application’s requirements.</li>
         </ol>
         <p><a href="/#documents">Try the fictional document preview</a> or <a href="/setup/">install Kareer</a>. The <a href="/privacy/#ai-transmission">privacy policy</a> explains what context is sent for optional AI.</p>
+      </section>
+    </article>
+  </div>;
+}
+
+export function SimplifyComparison() {
+  return <div className="reading-page wrap">
+    <div className="reading-intro">
+      <a className="back-link" href="/">← Back to Kareer</a>
+      <h1>Kareer vs. Simplify Copilot</h1>
+      <p>Both browser extensions offer free autofill on supported job applications. Kareer fills from a profile stored in your browser without requiring an account and offers pay-as-you-go AI credits. Simplify Copilot uses a Simplify account and also offers a job tracker.</p>
+    </div>
+    <div className="table-scroll" role="region" aria-label="Kareer and Simplify comparison" tabIndex={0}>
+      <table className="comparison-table">
+        <caption>Compare job application autofill</caption>
+        <thead><tr><th scope="col">Feature</th><th scope="col">Kareer</th><th scope="col">Simplify Copilot</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Basic autofill</th><td>Free from a locally saved profile and answers.</td><td>Free with a Simplify account.</td></tr>
+          <tr><th scope="row">Desktop browsers</th><td>Official Chrome and Firefox extensions.</td><td>Chrome and other Chromium browsers. Simplify describes Firefox support as beta.</td></tr>
+          <tr><th scope="row">Review and submission</th><td>Review and edit answers. Auto Submit is off by default.</td><td>Review answers and submit manually in Copilot. Simplify+ offers a separate Autopilot workflow.</td></tr>
+          <tr><th scope="row">Optional AI</th><td>Draft answers and application documents. A one-time {offers.pack.price} pack provides {creditCount(offers.pack.credits)} that do not expire. A monthly plan is also available.</td><td>Simplify+ adds AI writing and résumé tailoring through a recurring subscription.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <article className="reading-content guide-content">
+      <section>
+        <h2>Check the forms you apply on</h2>
+        <p>Both tools cover Workday, Greenhouse, Lever, and Ashby. Employer-specific questions, uploads, and multi-step forms vary. See Kareer’s <a href="/compatibility/">tested workflows and limits</a>.</p>
+      </section>
+      <section>
+        <h2>Consider what you need from AI</h2>
+        <p>Kareer’s basic autofill runs locally. If you use Kareer AI, relevant profile and application context goes through Kareer’s gateway to OpenRouter and its AI provider. See <a href="/pricing/">Kareer pricing</a> and the <a href="/privacy/#ai-transmission">AI data disclosure</a>.</p>
+        <p>Comparison checked November 29, 2026 against Simplify’s <a href="https://feedback.simplify.jobs/en/help/articles/1749022-install-and-set-up-copilot">Copilot setup guide</a> and <a href="https://feedback.simplify.jobs/en/help/articles/5623502-whats-included-in-simplify-features-and-pricing">Simplify+ plan guide</a>.</p>
+        <p><a href="/setup/">Install Kareer</a> or <a href="/#demo">try autofill with fictional data</a>.</p>
       </section>
     </article>
   </div>;

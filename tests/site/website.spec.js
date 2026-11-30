@@ -18,6 +18,8 @@ test('SEO pages expose their core content without scripts', async ({ browser, ba
     const app = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())['@graph']
       .find(entity => entity['@type'] === 'SoftwareApplication');
     expect(app.offers).toMatchObject({ price: 0, priceCurrency: 'USD' });
+    expect(app.alternateName).toBe('Kareer – Job Application Autofill');
+    expect(app.sameAs).toContain('https://github.com/Amro212/kareer');
 
     await expect(page.getByRole('link', { name: 'See tested application platforms' })).toHaveAttribute('href', '/compatibility/');
     await expect(page.getByRole('link', { name: 'Read the tailoring guide' })).toHaveAttribute('href', '/guides/tailor-resume-and-cover-letter/');
@@ -29,6 +31,15 @@ test('SEO pages expose their core content without scripts', async ({ browser, ba
     await page.goto('/guides/tailor-resume-and-cover-letter/');
     await expect(page.getByRole('main')).toContainText('Harbor Health');
     await expect(page.getByRole('main')).toContainText('Word (.docx)');
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Kareer vs. Simplify' }).click();
+    await expect(page).toHaveURL(/\/compare\/simplify-alternative\/$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kareer vs. Simplify Copilot');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://kareer.itsamro.me/compare/simplify-alternative/');
+    const comparison = page.getByRole('table', { name: 'Compare job application autofill' });
+    const freeAutofill = comparison.getByRole('row').filter({ hasText: 'Basic autofill' });
+    await expect(freeAutofill.getByRole('cell', { name: /^Free\b/ })).toHaveCount(2);
+    await expect(comparison).toContainText(offers.pack.price);
+    await expect(page.getByRole('main').getByRole('link', { name: 'Install Kareer' })).toHaveAttribute('href', '/setup/');
   } finally {
     await context.close();
   }
@@ -402,7 +413,7 @@ test('robots and sitemap point to the canonical indexable pages', async ({ reque
   expect(await robots.text()).toContain(`Sitemap: ${origin}/sitemap.xml`);
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.ok()).toBe(true);
-  const paths = ['/', '/setup/', '/pricing/', '/compatibility/', '/guides/tailor-resume-and-cover-letter/', '/privacy/', '/security/', '/terms/'];
+  const paths = ['/', '/setup/', '/pricing/', '/compatibility/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/', '/privacy/', '/security/', '/terms/'];
   const titles = new Set();
   const descriptions = new Set();
   expect(Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1])).toEqual(paths.map(path => origin + path));
