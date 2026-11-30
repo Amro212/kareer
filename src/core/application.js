@@ -66,7 +66,8 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         value: field.currentValue, error: errors.map(error => error.message).join(' '),
         inferred: false, provenance: errors.length || missing ? 'unresolved' : 'verified', source: 'manual' });
     }
-    if ((pageChanged || edited) && session.status === 'review') {
+    const invalidEdit = edited && (current.errors.length || current.fields.some(field => field.required && unfilled(field)));
+    if ((pageChanged || invalidEdit) && session.status === 'review') {
       session.stepReview = false;
       status('idle', 'Application changed. Review the current page or run Autofill again.');
     } else if (edited || pageChanged) emit();

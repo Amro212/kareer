@@ -46,6 +46,28 @@ test('rendered review card clears old answer and readiness after manual deletion
   } finally {dom.window.close();}
 });
 
+test('valid manual review edits stay ready to submit with overwrite enabled', async () => {
+  const {dom,root,storage} = await panel('<form id="application"><label for="name">Full name</label><input id="name" required><button type="button">Submit application</button></form>');
+  try {
+    storage.set('kr:settings', {...storage.get('kr:settings'), overwriteExisting:true});
+    root.querySelector('#kr-autofill-btn').click();
+    await until(() => root.querySelector('#kr-autofill-btn')?.textContent.includes('Submit Application'));
+    const input = dom.window.document.querySelector('#name');
+    input.value = 'Reviewed name';
+    input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    await until(() => root.querySelector('.kr-review-value')?.textContent === 'Reviewed name');
+    await wait(350);
+    assert.ok(root.querySelector('#kr-autofill-btn').textContent.includes('Submit Application'));
+    assert.equal(input.value, 'Reviewed name');
+    dom.window.document.querySelector('form button').onclick = () => {
+      assert.equal(input.value, 'Reviewed name');
+      dom.window.document.querySelector('main').innerHTML = '<h1>Application submitted</h1>';
+    };
+    root.querySelector('#kr-autofill-btn').click();
+    await until(() => root.querySelector('#kr-autofill-btn')?.textContent.includes('Submitted'));
+  } finally {dom.window.close();}
+});
+
 test('rendered failed card becomes verified after manual correction without AI or execution', async () => {
   const {dom,root} = await panel('<form id="application"><label for="custom">Required choice *</label><select id="custom" required><option value="">Choose one</option><option value="other">Other</option></select><button type="button">Submit application</button></form>');
   try {
