@@ -79,6 +79,17 @@ test('generic workflow discovery excludes unrelated forms and retains confirmati
   assert.deepEqual((await embeddedApplicationStates()).map(frame => frame.frameId), [1, 3]);
 });
 
+test('hosted adapter frames require application evidence before entering the workflow', async () => {
+  stubFrames({
+    frames: [
+      { frameId: 1, isTop: false, applicationEvidence: { eligible: true } },
+      { frameId: 2, isTop: false, applicationEvidence: { eligible: false } },
+    ],
+    respond: () => ({ adapter: 'workable', pageType: 'application' }),
+  });
+  assert.deepEqual((await embeddedApplicationStates()).map(frame => frame.frameId), [1]);
+});
+
 test('a partial iframe does not own an application with parent form fields', async () => {
   document.body.innerHTML = '<form id="application"><label>Full name<input required></label><button>Submit application</button></form>';
   stubFrames({ frames: [{ frameId: 1, isTop: false, fieldCount: 1, applicationEvidence: { eligible: true } }],

@@ -319,12 +319,14 @@ test('captured ClearCompany fixture resolves all fields and human radio group la
   attachDom(html, 'https://brim.clearcompany.com/careers/jobs/840641b6-dd54-c100-145d-58d344e979bb/apply/0ddf36e7-e0fd-b520-76ca-ed43a270393c');
   const fields = scanFormFields(dom.window.document);
   assert.equal(fields.length, 32);
-  const labels = fields.map(f => f.label);
-  assert.ok(labels.includes('First Name *'));
-  assert.ok(labels.includes('City *'));
-  assert.ok(labels.includes('Type *'));
-  assert.ok(labels.includes('Did you Graduate? *'));
-  assert.ok(labels.includes('Are you legally eligible to work in the US or [REDACTED]? *'));
+  const labels = fields.map(f => f.label.replace(/\s*\*$/, ''));
+  const firstName = fields.find(f => f.label === 'First Name');
+  assert.equal(firstName.ats.canonicalKey, 'first_name');
+  assert.equal(firstName.ats.adapter, 'clearcompany');
+  assert.ok(labels.includes('City'));
+  assert.ok(labels.includes('Type'));
+  assert.ok(labels.includes('Did you Graduate?'));
+  assert.ok(labels.includes('Are you legally eligible to work in the US or [REDACTED]?'));
   assert.ok(labels.includes('I Agree'));
 });
 
