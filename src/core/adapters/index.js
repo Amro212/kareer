@@ -9,8 +9,9 @@ import { greenhouseAdapter } from './greenhouse.js';
 import { leverAdapter } from './lever.js';
 import { ashbyAdapter } from './ashby.js';
 import { smartrecruitersAdapter } from './smartrecruiters.js';
+import { hostedFormAdapters } from './hosted-forms.js';
 
-const SPECIFIC = [workdayAdapter, greenhouseAdapter, leverAdapter, ashbyAdapter, smartrecruitersAdapter];
+const SPECIFIC = [...hostedFormAdapters, workdayAdapter, greenhouseAdapter, leverAdapter, ashbyAdapter, smartrecruitersAdapter];
 export const adapterById = id => SPECIFIC.find(adapter => adapter.id === id) || genericAdapter;
 
 function currentLocation() {

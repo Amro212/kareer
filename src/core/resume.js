@@ -1,4 +1,4 @@
-import { detectAdapter } from './adapters/index.js';
+import { adapterById, detectAdapter } from './adapters/index.js';
 import { fillField, fillFileInput } from './fields/fillers.js';
 import { UI_IDS } from './constants.js';
 import { logger } from './debug.js';
@@ -27,6 +27,7 @@ export function isResumeField(field, allFileFields) {
   if (!field || field.type !== 'file') return false;
   if (field.ats?.canonicalKey === 'coverLetter') return false;
   if (field.ats?.canonicalKey === 'resume') return true;
+  if (adapterById(field.ats?.adapter).explicitResumeTarget) return false;
   const acceptAttr = field.constraints?.accept || field.element?.getAttribute?.('accept') || '';
   if (isImageOnlyAccept(acceptAttr)) return false;
   if (field.element?.closest?.('oc-easy-apply, [data-test*="easy-apply"], [data-test*="prefill"]')) return false;
@@ -79,7 +80,8 @@ function formState(doc) {
 
 export async function waitForResumeParsing({ doc = document, isCurrent = () => true,
   minimumMs = 3000, quietMs = 1000, timeoutMs = 15000, pollMs = 100, uploadElement = null } = {}) {
-  if (!parserHosts.has(detectAdapter().id)) return;
+  const parser = detectAdapter();
+  if (!parserHosts.has(parser.id) && !parser.parsesResume) return;
   const started = Date.now();
   const url = doc.location.href;
   let previous = formState(doc), stableSince = started, busy = false, awaitingAcceptance = false;

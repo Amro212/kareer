@@ -2,6 +2,7 @@ import { platform } from './platform.js';
 import { logger } from './debug.js';
 import { accessibleRoots } from './domRoots.js';
 import { isApplicationForm } from './pageClassifier.js';
+import { adapterById } from './adapters/index.js';
 
 /**
  * Top-frame side of cross-frame filling.
@@ -22,8 +23,11 @@ export async function embeddedApplicationStates() {
   const states = await Promise.all(frames.map(async frame => {
     try {
       const state = await platform.frames.command(frame.frameId, {action:'stepState'});
-      return state && !state.error && (['greenhouse','ashby'].includes(state.adapter) ||
-        state.adapter === 'generic' && (frame.applicationEvidence?.eligible || state.pageType === 'confirmation')) ? {...state,frameId:frame.frameId} : null;
+      if (!state || state.error) return null;
+      const hasFormRoot = Boolean(adapterById(state.adapter).applicationRoot);
+      const eligible = frame.applicationEvidence?.eligible || state.pageType === 'confirmation';
+      return ['greenhouse','ashby'].includes(state.adapter) ||
+        (state.adapter === 'generic' || hasFormRoot) && eligible ? {...state,frameId:frame.frameId} : null;
     } catch { return null; }
   }));
   return states.filter(Boolean);

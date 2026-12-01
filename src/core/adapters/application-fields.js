@@ -66,14 +66,14 @@ export function canonicalField(element, label, row = false) {
   if (/^(?:preferred (?:first )?name|nickname)$/.test(text)) return 'preferred_first_name';
   if (/^preferred last name$/.test(text)) return 'preferred_last_name';
   if (/^(?:email|email address)$/.test(text)) return 'email';
-  if (/^(?:phone|phone number|mobile|mobile number)$/.test(text)) return 'phone';
+  if (/^(?:primary )?(?:phone|phone number|mobile|mobile number)$/.test(text)) return 'phone';
   if (/^(?:location(?: \(city\))?|current location|where do you live\??(?: \(city and state\/province\))?)$/.test(text) || identifiers.includes('candidate_location')) return 'location';
   if (/^city(?:,? (?:state|province)(?:\/province)?(?:,? country)?)?$/.test(text)) return text === 'city' ? 'city' : 'city_state';
   if (/^(?:country|country of residence|where are you located\?)$/.test(text)) return 'country';
-  if (/^(?:state|province|state\s*\/\s*province)$/.test(text)) return 'state';
+  if (/^(?:state|province|state(?:\s*\/\s*| or )province)$/.test(text)) return 'state';
   if (/^(?:address|street address|mailing address|address line 1)$/.test(text)) return 'address';
   if (/^(?:address line 2|apartment|apt, suite, unit)$/.test(text)) return 'address_2';
-  if (/^(?:zip(?: code)?|postal(?: code)?|postal\/zip code)$/.test(text)) return 'postal_code';
+  if (/^(?:zip(?: code)?|postal(?: code)?|(?:postal\/zip|zip\/postal) code)$/.test(text)) return 'postal_code';
   for (const key of ['linkedin', 'github', 'portfolio', 'twitter', 'behance', 'dribbble', 'website']) if (new RegExp(`^(?:your )?${key}(?: (?:url|link|profile|profile url))?$`).test(text)) return key;
   if (/^(?:additional|other) (?:url|website|link)$/.test(text)) return 'additional_url';
   if (/^(?:current company(?: name)?|current employer)$/.test(text)) return 'current_company_name';
