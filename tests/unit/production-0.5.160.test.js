@@ -101,6 +101,7 @@ test('QA-160-06 Workday upload-only step must classify as application', () => {
   // Save Page did not retain Workday's runtime CSS; restore the observed hidden native input.
   document.querySelector('input[type=file]').style.display = 'none';
   assert.ok(scanFormFields().some(field => field.type === 'file'), 'scanner finds the real upload');
+  assert.equal(jobPageEvidence(document, { applicationOnly: true }).eligible, true);
   assert.equal(classifyPage().type, 'application');
 });
 

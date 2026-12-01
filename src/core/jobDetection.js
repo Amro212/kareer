@@ -1,10 +1,13 @@
 import { detectAdapter } from './adapters/index.js';
-import { isVisible, controlLabel as actionLabel } from './pageClassifier.js';
+import { isVisible, controlLabel as actionLabel, UTILITY_FORM_NAME } from './pageClassifier.js';
 import { accessibleRoots, FORM_CONTROLS, isKareerElement } from './domRoots.js';
 
 export const JOB_HEADINGS = 'h1,h2,h3,h4,h5,h6,legend,[role="heading"]';
 const APPLICATION_INTENT = /\b(?:job|employment) application\b|apply for (?:an? |this |the )?(?:job|role|position)|\beasy apply\b|\bsubmit (?:my |your |the )?application\b/i;
 const JOB_PATH = /(?:^|[/.])(?:careers?|jobs|openings)(?:[/.]|$)/i;
+const ATS_APPLY_PATH = /(?:^|\/)(?:apply|applications?)(?:\/|$)/i;
+const APPLICATION_FORM_HEADING = /^application(?:\s*[·:—-]\s*.+)?$/i;
+const APPLICATION_CONTACT_HEADING = /^application\s*[·:—-]\s*(?:contact|personal)\b/i;
 
 export function findJobPosting(doc) {
   const visit = value => {
@@ -27,6 +30,13 @@ function visible(element) {
   return !isKareerElement(element) && isVisible(element);
 }
 
+function isUtilityForm(element) {
+  const form = element.closest('form,[role="form"]');
+  if (!form) return false;
+  const identity = [form.id, form.getAttribute('name'), form.getAttribute('aria-label')].join(' ').replace(/[_-]+/g, ' ');
+  return UTILITY_FORM_NAME.test(identity);
+}
+
 function controlLabel(element) {
   const root = element.getRootNode();
   const referenced = (element.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map(id => root.getElementById?.(id)?.textContent || '').join(' ');
@@ -40,25 +50,31 @@ function controlLabel(element) {
 }
 
 /** Returns only fixed reason codes, never field values or applicant data. */
-export function jobPageEvidence(doc, { continuity = false, stepHeading = null } = {}) {
+export function jobPageEvidence(doc, { continuity = false, stepHeading = null, applicationOnly = false } = {}) {
   const yes = reason => ({ eligible: true, reasons: [reason] });
+  const no = { eligible: false, reasons: ['insufficient-application-evidence'] };
   const loc = doc.location || doc.defaultView?.location || {hostname:'',href:''};
-  if (detectAdapter(loc, doc).id !== 'generic') return yes('ats-adapter');
-  if (findJobPosting(doc)) return yes('job-posting-schema');
+  const adapter = detectAdapter(loc, doc);
+  if (!applicationOnly && adapter.id !== 'generic') return yes('ats-adapter');
+  if (!applicationOnly && findJobPosting(doc)) return yes('job-posting-schema');
   const roots = accessibleRoots(doc);
   const all = selector => roots.flatMap(root => [...root.querySelectorAll(selector)]).filter(visible);
   const headingElements = all(JOB_HEADINGS);
   const headings = headingElements.map(el => el.textContent.trim());
   const titles = [doc.title || '', ...headings];
-  if (titles.some(text => /^(?:job|employment) application\b/i.test(text))) return yes('application-heading');
   if (continuity && headings.some(text => stepHeading?.test(text))) return yes('application-continuity');
-  if (headings.some(text => /^review(?: your)? application$/i.test(text))) return yes('application-review');
-  if (titles.some(text => /job description|about (?:the|this) (?:role|job)/i.test(text))) return yes('job-description');
   const controls = all(`${FORM_CONTROLS},button,[role="button"]`).filter(el =>
     !el.matches('input[type="hidden"],input[type="search"],input[type="submit"],input[type="button"],input[type="reset"]') &&
     !el.closest('header,nav,footer,[role="navigation"]') &&
+    (!applicationOnly || !isUtilityForm(el)) &&
     (!el.matches('button,[role="button"]') || el.matches(FORM_CONTROLS) || /\b(?:upload|attach|choose|browse)\b.*\b(?:resume|curriculum vitae|cv|cover letter)\b/i.test(controlLabel(el))));
-  const forms = all('form,[role="form"]');
+  const recognizedUpload = applicationOnly && adapter.id === 'workday' && roots.some(root =>
+    [...root.querySelectorAll('input[type="file"]')].some(el => !visible(el) && visible(el.parentElement) && adapter.fieldMetadata(el)?.ats?.canonicalKey === 'resume'));
+  if (applicationOnly && !controls.length && !recognizedUpload) return no;
+  if (titles.some(text => /^(?:job|employment) application\b/i.test(text))) return yes('application-heading');
+  if ((!applicationOnly || adapter.id !== 'generic') && headings.some(text => /^review(?: your)? application$/i.test(text))) return yes('application-review');
+  if (!applicationOnly && titles.some(text => /job description|about (?:the|this) (?:role|job)/i.test(text))) return yes('job-description');
+  const forms = all('form,[role="form"]').filter(form => !applicationOnly || !isUtilityForm(form));
   if (forms.some(form => /(?:^|[\s_-])(?:job|employment)[_-]application(?:$|[\s_-])/i.test(`${form.id} ${form.getAttribute('name') || ''}`))) return yes('application-form');
   const groups = new Map();
   for (const control of controls) {
@@ -74,14 +90,20 @@ export function jobPageEvidence(doc, { continuity = false, stepHeading = null } 
   const candidateGroup = [...groups.values()].some(keys => [...keys].filter(key => key !== 'resume').length >= 2);
   const resumeGroup = [...groups.values()].some(keys => keys.has('resume') && (keys.has('email') || keys.has('name') || keys.has('phone')));
   const submitApplication = all('button,[role="button"],input[type="submit"]').some(el => /\b(?:submit|send|finish|complete) (?:my |your |the )?application\b/i.test(actionLabel(el)));
-  if (submitApplication && controls.length) return yes('application-action-controls');
   const intent = titles.some(text => !/^(?:how to|guide to|tips for)\b/i.test(text) && APPLICATION_INTENT.test(text));
   const direct = titles.some(text => /^(?:job|employment) application\b|^apply for (?:an? |this |the )?(?:job|role|position)\b/i.test(text));
   const jobUrl = JOB_PATH.test(loc.href || '');
   const roleAndCompanyTitle = /^easy apply\s*[-|:]\s*.+\s[-|:]\s*.+/i.test(doc.title || '');
+  if (submitApplication && controls.length && (!applicationOnly || direct || jobUrl || resumeGroup)) return yes('application-action-controls');
   if (intent && controls.length && (direct || resumeGroup || jobUrl || (roleAndCompanyTitle && candidateGroup))) return yes('application-intent-controls');
   if (resumeGroup) return yes('resume-candidate-controls');
-  if (forms.length && (jobUrl || candidateGroup) && headings.some(text => /^application(?:\s*[·:—-]\s*.+)?$/i.test(text))) return yes('application-form-context');
+  if (forms.length && headings.some(text => APPLICATION_FORM_HEADING.test(text) &&
+    (jobUrl || !applicationOnly && candidateGroup && APPLICATION_CONTACT_HEADING.test(text)))) return yes('application-form-context');
+  if (applicationOnly) {
+    if (adapter.id !== 'generic' &&
+      (adapter.detect({ hostname: '' }, doc) || candidateGroup && ATS_APPLY_PATH.test(loc.pathname || ''))) return yes('ats-application-controls');
+    return no;
+  }
   if (headings.some(text => /\bcareers?\b/i.test(text)) && jobUrl) return yes('career-page');
   if (all('article,.job-description,[itemprop="description"]').length && all('a,button').some(el => /^apply(?: now| for (?:this )?(?:job|position))?$/i.test(el.textContent.trim()))) return yes('listing-apply-control');
   for (const frame of all('iframe')) {
@@ -90,5 +112,5 @@ export function jobPageEvidence(doc, { continuity = false, stepHeading = null } 
       if (frame.contentDocument && jobPageEvidence(frame.contentDocument).eligible) return yes('embedded-application');
     } catch { /* Cross-origin evidence is supplied by the frame host. */ }
   }
-  return { eligible: false, reasons: ['insufficient-application-evidence'] };
+  return no;
 }

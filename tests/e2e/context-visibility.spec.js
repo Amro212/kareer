@@ -48,7 +48,8 @@ for (const placement of ['head', 'body']) {
     const metadata = '<script id="job-metadata" type="application/ld+json">{"@type":"JobPosting","title":"Engineer","jobLocation":{"address":{"addressCountry":"US"}}}</script>';
     await page.route('**/metadata-replacement', route => route.fulfill({ contentType: 'text/html', body: `<head><title>Open role</title>${placement === 'head' ? metadata : ''}</head><body>${placement === 'body' ? metadata : ''}<h1>Engineer</h1><form><input type="email"></form></body>` }));
     await page.goto(kr.fixtureUrl('metadata-replacement'));
-    await expect(page.locator('#kr-main-panel')).toBeVisible();
+    await expect(page.locator('#kr-pebble-toggle-btn')).toBeVisible();
+    await expect(page.locator('#kr-main-panel')).toHaveCount(0);
     await expect.poll(async () => (await kr.readStorage('kr:job'))?.workCountry).toBe('United States');
     await page.evaluate(() => { const script = document.querySelector('#job-metadata'); script.textContent = script.textContent.replace('"US"', '"CA"'); });
     await expect.poll(async () => (await kr.readStorage('kr:job'))?.workCountry).toBe('Canada');

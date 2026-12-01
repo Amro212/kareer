@@ -37,6 +37,7 @@ export function visibleText(root = document.body) {
 }
 
 export const CONTINUE_LABEL = /^(?:next(?: step)?(?:\s*[:–—-]\s*.+)?|continue(?: to .+)?|save (?:and|&) continue|review(?: (?:your )?application)?|proceed)(?:\s*[→›»])?$/i;
+export const UTILITY_FORM_NAME = /\b(?:newsletter|subscribe|subscription|search|login|log in|sign in|sign up)\b/i;
 
 export function controlLabel(element) {
   const root = element.getRootNode();
@@ -59,7 +60,7 @@ export function isApplicationForm(form) {
   const identity = [form.id, form.getAttribute('name'), form.getAttribute('aria-label'), form.getAttribute('role')].join(' ').replace(/[_-]+/g, ' ');
   const fieldLabels = element => [element.id, element.name, element.getAttribute('aria-label'), ...[...(element.labels || [])].map(label => label.textContent)].join(' ').replace(/[_-]+/g, ' ');
   const purpose = [identity, ...controls.map(fieldLabels)].join(' ');
-  if (/\b(?:newsletter|subscribe|subscription|search|login|log in|sign in|sign up)\b/i.test(identity) ||
+  if (UTILITY_FORM_NAME.test(identity) ||
       controls.some(element => element.type === 'email' && /\b(?:newsletter|subscribe|subscription)\b/i.test(fieldLabels(element)))) return false;
   return /\b(?:application|applicant|candidate|resume|cover\s*letter|cv|(?:full|first|last|given|family)\s*name)\b/i.test(purpose) ||
     [...form.querySelectorAll('button,input[type=submit],[role=button]')].some(element => /\b(?:submit|send|finish|complete) (?:my |your |the )?application\b/i.test(controlLabel(element)));

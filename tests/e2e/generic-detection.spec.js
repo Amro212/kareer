@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { test, expect, EMBED_HOST } from './support/fixtures.js';
+import { test, expect, EMBED_HOST, GREENHOUSE_HOST } from './support/fixtures.js';
 
 for (const file of ['brim.clearcompany.com-2026-10-07-21-51.html', 'jobs.smartrecruiters.com-2026-10-07-21-49.html']) {
   test(`generic panel mounts for captured ${file}`, async ({ kr }) => {
@@ -122,4 +122,33 @@ test('generic ordinary forms and misleading headings stay clear', async ({ kr })
   await page.evaluate(() => { document.title = 'Advice'; document.querySelector('h3').textContent = 'How to apply for a job'; });
   await page.waitForTimeout(700);
   await expect(page.locator('#kareer-root')).toHaveCount(0);
+});
+
+test('autofill stays closed until a job listing contains an application', async ({ kr }) => {
+  const page = await kr.context.newPage();
+  const contacts = '<label>Full name<input></label><label>Email<input type=email></label>';
+  await page.route('**/scholarship', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<title>Scholarship</title><h1>Application</h1><form>${contacts}</form>`,
+  }));
+  await page.route('**/jobs/engineer', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<h1>Engineer</h1><script type="application/ld+json">{"@type":"JobPosting","title":"Engineer"}</script><form id="newsletter"><label>Email<input type=email></label></form>',
+  }));
+  await page.goto(kr.fixtureUrl('scholarship'));
+  await page.waitForTimeout(500);
+  await expect(page.locator('#kareer-root')).toHaveCount(0);
+  for (const host of [undefined, GREENHOUSE_HOST]) {
+    await page.goto(kr.fixtureUrl('jobs/engineer', host));
+    await expect(page.locator('.kr-pebble')).toBeVisible();
+    await expect(page.locator('#kr-main-panel')).toHaveCount(0);
+    await page.locator('h1').evaluate(heading => { heading.textContent = 'Apply for this job'; });
+    await page.waitForTimeout(500);
+    await expect(page.locator('#kr-main-panel')).toHaveCount(0);
+    await page.locator('#newsletter').evaluate((form, fields) => {
+      form.id = 'job-application';
+      form.innerHTML = fields;
+    }, contacts);
+    await expect(page.locator('#kr-main-panel')).toBeVisible();
+  }
 });
