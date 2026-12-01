@@ -28,7 +28,7 @@ function hostedForm({ id, label, host, selector, bindings = {}, exclude, parsesR
       const metadata = applicationMetadata(element, id, { title });
       const binding = fields.find(([selector]) => element.matches(selector));
       if (metadata.label) metadata.label = cleanText(metadata.label);
-      metadata.ats.canonicalKey = binding?.[1] || canonicalField(element, metadata.label);
+      metadata.ats.canonicalKey = binding?.[1] || (id === 'clearcompany' && element.type === 'file' && /\b(?:resume|cv|curriculum vitae)\b/i.test(metadata.label) ? 'resume' : canonicalField(element, metadata.label));
       return metadata;
     },
     profileValue: applicationProfileValue,

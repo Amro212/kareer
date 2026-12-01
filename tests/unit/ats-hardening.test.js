@@ -12,6 +12,7 @@ import { generateAutofillAnswers } from '../../src/core/ai.js';
 import { createFieldAgent } from '../../src/core/agent.js';
 import { inspectValidation } from '../../src/core/validation.js';
 import { isResumeField } from '../../src/core/resume.js';
+import { materialKind } from '../../src/core/materials.js';
 import { createApplicationEngine } from '../../src/core/application.js';
 
 let dom;
@@ -328,6 +329,20 @@ test('captured ClearCompany fixture resolves all fields and human radio group la
   assert.ok(labels.includes('Did you Graduate?'));
   assert.ok(labels.includes('Are you legally eligible to work in the US or [REDACTED]?'));
   assert.ok(labels.includes('I Agree'));
+});
+
+test('ClearCompany explicit resume target recognizes a labeled file input only', () => {
+  attachDom('<div class="form-page-holder"><form class="section-form" role="form"><div class="form-field"><label for="generated-id">Resume</label><input id="generated-id" name="generated-name" type="file"></div><div class="form-field"><label for="other-file">Additional document</label><input id="other-file" name="other-generated-name" type="file"></div></form></div>', 'https://brim.clearcompany.com/careers/jobs/example/apply');
+  const files = scanFormFields(dom.window.document).filter(field => field.type === 'file');
+  const resume = files.find(field => field.label === 'Resume');
+  const attachment = files.find(field => field.label === 'Additional document');
+  assert.ok(resume);
+  assert.equal(resume.ats.adapter, 'clearcompany');
+  assert.equal(resume.ats.canonicalKey, 'resume');
+  assert.equal(isResumeField(resume, files), true);
+  assert.equal(materialKind(resume, files), 'resume');
+  assert.equal(isResumeField(attachment, files), false);
+  assert.equal(materialKind(attachment, files), null);
 });
 
 test('captured SmartRecruiters fixture resolves custom elements, ignores avatar for resume, and extracts consent label', () => {
