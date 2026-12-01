@@ -68,7 +68,9 @@ export function jobPageEvidence(doc, { continuity = false, stepHeading = null, a
     !el.closest('header,nav,footer,[role="navigation"]') &&
     (!applicationOnly || !isUtilityForm(el)) &&
     (!el.matches('button,[role="button"]') || el.matches(FORM_CONTROLS) || /\b(?:upload|attach|choose|browse)\b.*\b(?:resume|curriculum vitae|cv|cover letter)\b/i.test(controlLabel(el))));
-  if (applicationOnly && !controls.length) return no;
+  const recognizedUpload = applicationOnly && adapter.id === 'workday' && roots.some(root =>
+    [...root.querySelectorAll('input[type="file"]')].some(el => !visible(el) && visible(el.parentElement) && adapter.fieldMetadata(el)?.ats?.canonicalKey === 'resume'));
+  if (applicationOnly && !controls.length && !recognizedUpload) return no;
   if (titles.some(text => /^(?:job|employment) application\b/i.test(text))) return yes('application-heading');
   if ((!applicationOnly || adapter.id !== 'generic') && headings.some(text => /^review(?: your)? application$/i.test(text))) return yes('application-review');
   if (!applicationOnly && titles.some(text => /job description|about (?:the|this) (?:role|job)/i.test(text))) return yes('job-description');
