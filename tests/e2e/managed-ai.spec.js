@@ -5,7 +5,7 @@ async function mockGateway(kr, credits = 5) {
     const original = globalThis.fetch;
     globalThis.__managedCalls = [];
     globalThis.__credits = credits;
-    const refundable = new Set();
+    const refundable = new Map();
     const status = () => ({ state: globalThis.__credits ? 'ready' : 'outOfCredits', monthly: 0,
       purchased: globalThis.__trial ? 0 : globalThis.__credits, trial: globalThis.__trial ? globalThis.__credits : 0, total: globalThis.__credits,
       trialExpiresAt: globalThis.__trial ? new Date(Date.now() + 30 * 86400000).toISOString() : null, billing: !globalThis.__trial,
@@ -27,7 +27,15 @@ async function mockGateway(kr, credits = 5) {
       }
       if (path === '/v1/billing-portal') return Response.json({ url: 'https://billing.stripe.com/p/session/test_e2e' });
       if (path === '/v1/ai/outcome') {
-        if (refundable.delete(body.id)) globalThis.__credits++;
+        if (refundable.get(body.id) !== options.headers.Authorization) {
+          return Response.json({ refunded: false, credits: status() });
+        }
+        if (globalThis.__failRefundOnce) {
+          globalThis.__failRefundOnce = false;
+          return new Response(null, { status: 503 });
+        }
+        refundable.delete(body.id);
+        globalThis.__credits++;
         return Response.json({ refunded: true, credits: status() });
       }
       if (path === '/v1/ai') {
@@ -47,7 +55,11 @@ async function mockGateway(kr, credits = 5) {
         }
         const receipt = globalThis.__creditOutcomes && !['document', 'documentRewrite', 'fieldRewrite'].includes(body.operation)
           ? { id: body.id, refundUntil: Date.now() + 86400000 } : {};
-        if (receipt.id) refundable.add(receipt.id);
+        if (receipt.id) refundable.set(receipt.id, options.headers.Authorization);
+        if (globalThis.__replaceKeyOnResult) {
+          const { 'kr:secrets': secrets } = await chrome.storage.local.get('kr:secrets');
+          await chrome.storage.local.set({ 'kr:secrets': { ...secrets, licenseKey: 'new-managed-license' } });
+        }
         return new Response(JSON.stringify({ type: 'processing' }) + '\n' + JSON.stringify({ type: 'result', content, credits: status(), ...receipt }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
       }
       throw Error('Unexpected mocked route');
@@ -481,4 +493,29 @@ test('a confirmed autofill failure restores the credit in the panel', async ({ k
   ]);
   await expect(page.locator('.kr-model-chip')).toHaveText('1 credits');
   await expect(page.locator('#email')).toHaveValue('kareer-test@example.com');
+});
+
+test('refund reports keep the request key across activation changes and retries', async ({ kr }) => {
+  await kr.seed({ apiKey: '', settings: { aiMode: 'managed' }, profile: {
+    fullName: 'Jordan Example', email: 'kareer-test@example.com', savedAnswers: { 'Reference note': 'Saved reference' },
+  } });
+  await mockGateway(kr, 1);
+  await kr.worker.evaluate(async () => {
+    const { 'kr:secrets': secrets } = await chrome.storage.local.get('kr:secrets');
+    await chrome.storage.local.set({ 'kr:secrets': { ...secrets, licenseKey: 'private-managed-license' },
+      'kr:ai-status': { state: 'ready', total: 1, purchased: 1 } });
+    globalThis.__creditOutcomes = true;
+    globalThis.__replaceKeyOnResult = true;
+    globalThis.__failRefundOnce = true;
+  });
+  const page = await managedFixture(kr, false);
+  await page.locator('#why').evaluate(field => field.setAttribute('data-reject-fill', 'true'));
+  await page.locator('#kr-autofill-btn').click();
+  await expect.poll(() => kr.worker.evaluate(() => globalThis.__failRefundOnce)).toBe(false);
+  await kr.worker.evaluate(() => chrome.alarms.create('kareer-ai-refunds', { when: Date.now() }));
+  await expect.poll(() => kr.worker.evaluate(() => globalThis.__credits)).toBe(1);
+  await expect.poll(() => kr.worker.evaluate(async () => {
+    const { 'kr:secrets': secrets, 'kr:ai-refunds': refunds } = await chrome.storage.local.get(['kr:secrets', 'kr:ai-refunds']);
+    return { activeKey: secrets.licenseKey, pending: Object.keys(refunds).length };
+  })).toEqual({ activeKey: 'new-managed-license', pending: 0 });
 });

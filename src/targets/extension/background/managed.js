@@ -165,8 +165,15 @@ export async function managedRequest(options, signal) {
       if (done) break;
     }
     if (result === undefined) throw new Error(UNCERTAIN);
+    if (refundUntil) {
+      const stored = refundUntil > Date.now() && await updateStoredRecord(refundsKey, previous => ({
+        ...previous, [body.id]: { deadline: refundUntil, credential: licenseKey },
+      })).catch(() => {});
+      if (stored) await ensureRefundAlarm().catch(() => {});
+      else refundUntil = undefined;
+    }
     // Settlement already checked the wallet. Avoid re-verifying payments after every AI call.
-    if (credits) await saveStatus({ ...credits, state: credits.total > 0 ? 'ready' : 'outOfCredits' }).catch(() => {});
+    if (credits) await saveCreditBalance(credits, licenseKey).catch(() => {});
     return { status: 200, responseText: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: result } }] }),
       responseHeaders: '', ...(refundUntil ? { creditReceipt: { id: body.id, refundUntil } } : {}) };
   } catch (error) {
@@ -178,25 +185,42 @@ export async function managedRequest(options, signal) {
 const refundsKey = 'kr:ai-refunds';
 const refundAlarm = 'kareer-ai-refunds';
 
+async function ensureRefundAlarm() {
+  if (api.alarms && !await api.alarms.get(refundAlarm)) await api.alarms.create(refundAlarm, { periodInMinutes: 1 });
+}
+
+async function saveCreditBalance(credits, credential) {
+  if ((await readSecrets()).licenseKey !== credential) return;
+  return saveStatus({ ...credits, state: credits.total > 0 ? 'ready' : 'outOfCredits' });
+}
+
 async function submitRefund(id, credential) {
   let response;
   try {
     response = await call('/v1/ai/outcome', { body: { id, outcome: 'failed' }, credential, signal: AbortSignal.timeout(8000) });
     if (response.status === 429 || response.status >= 500) return {};
     const result = response.ok ? await json(response) : {};
-    const credits = result.credits ? await saveStatus({ ...result.credits, state: result.credits.total > 0 ? 'ready' : 'outOfCredits' }) : undefined;
+    let credits;
+    if (result.credits) {
+      // The active key may now belong to a different wallet.
+      credits = await saveCreditBalance(result.credits, credential);
+      if (!credits && result.refunded) credits = await managedOperation('status').catch(() => {});
+    }
     return { finished: result.refunded === true || !response.ok, credits };
   } catch { return {}; }
 }
 
 export async function queueAiRefund({ id, refundUntil } = {}) {
   if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || !Number.isSafeInteger(refundUntil) || refundUntil <= Date.now()) return {};
-  const { licenseKey } = await readSecrets();
-  if (!licenseKey) return {};
   // Save the report before posting it so an interrupted background worker can retry.
-  await updateStoredRecord(refundsKey, previous => ({ ...previous, [id]: refundUntil }));
-  if (api.alarms && !await api.alarms.get(refundAlarm)) await api.alarms.create(refundAlarm, { periodInMinutes: 1 });
-  const result = await submitRefund(id, licenseKey);
+  const queued = await updateStoredRecord(refundsKey, previous => {
+    const receipt = previous?.[id];
+    if (receipt?.deadline !== refundUntil) return;
+    return { ...previous, [id]: { ...receipt, pending: true } };
+  });
+  if (!queued) return {};
+  await ensureRefundAlarm().catch(() => {});
+  const result = await submitRefund(id, queued[id].credential);
   if (result.finished) await removeRefunds([id]);
   return { credits: result.credits };
 }
@@ -214,20 +238,22 @@ api.alarms?.onAlarm.addListener(async ({ name }) => {
   const pending = (await api.storage.local.get(refundsKey))[refundsKey] || {};
   const { licenseKey } = await readSecrets();
   const finished = [];
-  for (const [id, deadline] of Object.entries(pending)) {
-    if (deadline <= Date.now() || licenseKey && (await submitRefund(id, licenseKey)).finished) finished.push(id);
+  for (const [id, stored] of Object.entries(pending)) {
+    const receipt = typeof stored === 'number' ? { deadline: stored, credential: licenseKey, pending: true } : stored;
+    if (receipt.deadline <= Date.now()
+      || receipt.pending && receipt.credential && (await submitRefund(id, receipt.credential)).finished) finished.push(id);
   }
   const next = await removeRefunds(finished);
   if (!Object.keys(next).length) {
     await api.alarms.clear(refundAlarm);
     // Reports queued concurrently may have seen the old alarm before it was cleared.
     if (Object.keys((await api.storage.local.get(refundsKey))[refundsKey] || {}).length) {
-      await api.alarms.create(refundAlarm, { periodInMinutes: 1 });
+      await ensureRefundAlarm();
     }
   }
 });
 api.runtime.onStartup?.addListener(async () => {
-  if (api.alarms && Object.keys((await api.storage.local.get(refundsKey))[refundsKey] || {}).length) {
-    await api.alarms.create(refundAlarm, { periodInMinutes: 1 });
+  if (Object.keys((await api.storage.local.get(refundsKey))[refundsKey] || {}).length) {
+    await ensureRefundAlarm();
   }
 });
