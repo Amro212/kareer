@@ -2,6 +2,8 @@
  * Message contract between content scripts, the panel, the options page, the
  * popup, and the background worker. Kept in one file so both ends cannot drift.
  */
+import { DISABLED_PAGES_KEY } from './page-preferences.js';
+
 export const MSG = {
   // Storage
   SNAPSHOT: 'kr:snapshot',
@@ -27,6 +29,7 @@ export const MSG = {
   // UI
   OPEN_OPTIONS: 'kr:open-options',
   TOGGLE_PANEL: 'kr:toggle-panel',
+  PAGE_DISABLED_SET: 'kr:page-disabled-set',
   PANEL_STATUS: 'kr:panel-status',
   REQUEST_STATUS: 'kr:request-status',
 
@@ -57,6 +60,6 @@ export const SECRET_KEYS = ['kr:secrets', 'kr:ai-refunds'];
  * and debug logs are written on every log line, so broadcasting either one would
  * flood every open tab for no benefit.
  */
-export const BROADCAST_KEYS = ['kr:settings', 'kr:profile', 'kr:memory', 'kr:documents'];
+export const BROADCAST_KEYS = ['kr:settings', 'kr:profile', 'kr:memory', 'kr:documents', DISABLED_PAGES_KEY];
 
 export const STORAGE_AREA = 'local';

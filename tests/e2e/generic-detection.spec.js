@@ -156,6 +156,7 @@ test('a chat composer stays clear and rewrite waits for application evidence', a
   }, page.url());
   expect(response).toEqual({ ok: true });
   await expect(page.locator('#kr-main-panel')).toBeVisible();
+  await page.locator('h1').evaluate(heading => { heading.textContent = 'Work experience'; });
   await editor.blur();
   await editor.focus();
   await expect(badge).toBeHidden();
@@ -164,6 +165,27 @@ test('a chat composer stays clear and rewrite waits for application evidence', a
   await editor.blur();
   await editor.focus();
   await expect(badge).toBeVisible();
+  expect(kr.openrouter.requests).toHaveLength(0);
+});
+
+test('inline rewrite follows a confirmed application to narrative-only steps and reloads', async ({ kr }) => {
+  const page = await kr.context.newPage();
+  const laterStep = '<h1>Application questions</h1><label>Why this role?<textarea id="answer"></textarea></label>';
+  let html = '<h1>Job Application</h1><label>Email<input type="email"></label>';
+  await page.route('**/rewrite-continuity', route => route.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto(kr.fixtureUrl('rewrite-continuity'));
+  await expect(page.locator('#kr-main-panel')).toBeVisible();
+  await expect.poll(async () => (await kr.readStorage('kr:sessions'))?.length).toBe(1);
+
+  html = laterStep;
+  await page.evaluate(markup => { document.body.querySelector('h1').remove(); document.body.querySelector('label').remove(); document.body.insertAdjacentHTML('afterbegin', markup); }, html);
+  await page.locator('#answer').focus();
+  await expect(page.locator('#kareer-inline-rewrite')).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('#kareer-root')).toHaveCount(1);
+  await page.locator('#answer').focus();
+  await expect(page.locator('#kareer-inline-rewrite')).toBeVisible();
   expect(kr.openrouter.requests).toHaveLength(0);
 });
 

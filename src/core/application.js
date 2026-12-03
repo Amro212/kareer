@@ -92,6 +92,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       }
       const hasLocation = Boolean(job.location || job.workCountries?.length);
       session.job = samePage && !job.applicationStep ? job : { ...job,
+        applicationConfirmed: job.applicationConfirmed || previous?.applicationConfirmed === true,
         listingUrl: previous?.listingUrl || job.listingUrl,
         jobId: previous?.jobId || job.jobId,
         title: previous?.title || job.title,
@@ -205,7 +206,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     const stayActive = runnable.has(value) || (value === 'review' && getSettings().autoSubmit);
     if (!stayActive) {
       session.active = false;
-      inactivePage = inactiveSnapshot();
+      if (!disposed) inactivePage = inactiveSnapshot();
       if (session.materialRunRef && platform.capabilities.materials) void platform.materials.request('endRun', { sessionId: session.id, runRef: session.materialRunRef }).catch(() => {});
     }
     saveSession(session);
@@ -1142,8 +1143,9 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       if (userInitiated && session) status('paused', reason);
     },
     tick,
-    destroy() {
+    destroy(pauseReason) {
       disposed = true; pendingJob = null; generation++;
+      if (pauseReason && session?.active) status('paused', pauseReason);
       if (session?.frameOwner) void platform.frames.command(session.frameOwner.frameId,{action:'cancel'}).catch(()=>{});
       clearTimeout(timer); cancelDelay?.(); clearInterval(interval); observer?.disconnect(); unsubscribeNavigation?.(); unsubscribeEdits?.();
     },

@@ -44,7 +44,7 @@ import { jobPageEvidence } from './jobDetection.js';
 import { detectAdapter } from './adapters/index.js';
 import { rememberAnswer } from './memory.js';
 import { saveSession } from './sessions.js';
-import { captureJob, activateJobPage } from './jobs.js';
+import { captureJob, activateJobPage, canRewriteApplication } from './jobs.js';
 import { inspectContinue, inspectSubmit } from './navigation.js';
 
 let applicationEngine = null;
@@ -3520,12 +3520,12 @@ function watchPanelHostDisconnect(rootElement) {
   panelHostDisconnectObserver.observe(parent, { childList: true });
 }
 
-export function unmountUI() {
+export function unmountUI(pauseReason) {
   if (panelHostDisconnectObserver) {
     panelHostDisconnectObserver.disconnect();
     panelHostDisconnectObserver = null;
   }
-  applicationEngine?.destroy();
+  applicationEngine?.destroy(pauseReason);
   applicationEngine = null;
   applicationState = null;
   if (isAutofilling) stopAutofillFlow('Job page closed. Pending autofill stopped.');
@@ -3604,6 +3604,7 @@ export function mountUI() {
           style,
         });
 
+        if (shadowRootRef !== shadow || !field.element?.isConnected || !canRewriteApplication(document, applicationEngine?.session)) return;
         if (rewritten) {
           scrollToField(field.element);
           await fillField(field, rewritten);
@@ -3622,7 +3623,7 @@ export function mountUI() {
           setBadgeState?.('idle', 'Rewrite with AI');
         }, 2500);
       }
-    }, () => jobPageEvidence(document, { applicationOnly: true }).eligible);
+    }, () => canRewriteApplication(document, applicationEngine?.session));
 
     startFormObserver(() => {
       refreshDetectedFields();
