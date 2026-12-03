@@ -5,6 +5,7 @@ import { detectAdapter } from './adapters/index.js';
 import { logger } from './debug.js';
 import { countryCode, countryNames, countryCodes } from './adapters/canonical.js';
 import { jobPageEvidence, findJobPosting } from './jobDetection.js';
+import { matchesSession } from './sessions.js';
 
 const JOB_HYDRATION_TIMEOUT_MS = 5000;
 const capturedJobs = new WeakMap();
@@ -49,6 +50,15 @@ export function detectJobPage(doc = document, hasRestorableSession = false) {
 
 export function isJobPage(doc = document, hasRestorableSession = false) {
   return detectJobPage(doc, hasRestorableSession).eligible;
+}
+
+export function canRewriteApplication(doc = document, session = null) {
+  const url = doc.location?.href;
+  if (!url) return false;
+  const confirmed = [capturedJobs.get(doc)?.job, gmGet(STORAGE_KEYS.JOB)].some(job =>
+    job?.applicationConfirmed === true && (job.listingUrl === url || job.applicationUrl === url));
+  const continuity = confirmed || session?.job?.applicationConfirmed === true && matchesSession(session, url);
+  return jobPageEvidence(doc, { applicationOnly: true, continuity, stepHeading: APPLICATION_STEP_HEADING }).eligible;
 }
 
 export function safeUrl(value, base = window.location.href) {
@@ -168,6 +178,7 @@ export function captureJob(doc = document) {
   const previous = gmGet(STORAGE_KEYS.JOB);
   const stepHeading = !posting?.title && APPLICATION_STEP_HEADING.test(job.title);
   job.applicationStep = stepHeading;
+  job.applicationConfirmed = canRewriteApplication(doc);
   if (previous && stepHeading && (previous.listingUrl === job.listingUrl || previous.applicationUrl === doc.location?.href)) job.title = previous.title || job.title;
   const sameListing = previous?.listingUrl === job.listingUrl && previous?.title === job.title && !(previous?.jobId && job.jobId && previous.jobId !== job.jobId);
   const applicationTransition = previous?.listingUrl !== job.listingUrl && previous?.applicationUrl === doc.location?.href;

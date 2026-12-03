@@ -93,6 +93,24 @@ function focusField(id = 'cover_letter') {
   return field;
 }
 
+test('rewrite checks current application eligibility on both focus and click', () => {
+  let eligible = false;
+  let requests = 0;
+  initInlineRewriteBadge(() => { requests++; }, () => eligible);
+  const badge = document.getElementById(UI_IDS.INLINE_REWRITE);
+  const field = focusField();
+  assert.equal(badge.style.display, 'none');
+
+  field.blur();
+  eligible = true;
+  focusField();
+  assert.equal(badge.style.display, 'block');
+
+  eligible = false;
+  badge.shadowRoot.querySelector('button').click();
+  assert.equal(requests, 0);
+});
+
 test('style choice makes no request, stays focused, and resets for another field', async () => {
   saveSettings({ narrativeStyle: 'warm-personal' });
   const calls = [];

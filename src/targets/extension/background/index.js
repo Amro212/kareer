@@ -1,6 +1,6 @@
 import { api, isFirefox } from '../shared/browser.js';
 import { MSG, BROADCAST_KEYS } from '../shared/protocol.js';
-import { buildSnapshot, applySet, applyDelete, applyProfilePatch, writeSecret, clearSecret, hasApiKey, readAiStatus } from './storage.js';
+import { buildSnapshot, applySet, applyDelete, applyProfilePatch, updateStoredRecord, writeSecret, clearSecret, hasApiKey, readAiStatus } from './storage.js';
 import { managedOperation, queueAiRefund } from './managed.js';
 import { proxyAiRequest } from './ai.js';
 import { bindTabSession, getTabSession, watchTabLifecycle } from './tabs.js';
@@ -9,6 +9,7 @@ import { recordNavigation, readNavigation, clearNavigation } from './navigation.
 import { putDocument, getDocument, documentMeta, deleteDocument } from './documents.js';
 import { handleMaterials } from './materials.js';
 import { encodeDocument, decodeDocument } from '../shared/binary.js';
+import { DISABLED_PAGES_KEY, pageKey } from '../shared/page-preferences.js';
 
 // Chrome otherwise exposes storage.local, including credentials, to content scripts.
 const storageAccess = api.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }) || Promise.resolve();
@@ -19,7 +20,21 @@ const storageAccess = api.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED
  */
 
 const handlers = {
-  [MSG.SNAPSHOT]: () => buildSnapshot(),
+  [MSG.SNAPSHOT]: async (_payload, sender) => ({ ...await buildSnapshot(), topPageUrl: sender?.tab?.url || '' }),
+
+  [MSG.PAGE_DISABLED_SET]: async ({ tabId, url, disabled }) => {
+    if (typeof tabId !== 'number' || typeof disabled !== 'boolean') throw new Error('Choose a web page first.');
+    const page = pageKey(url);
+    const tab = await api.tabs.get(tabId);
+    if (!page || page !== pageKey(tab?.url)) throw new Error('The tab changed. Reopen Kareer to use the current page.');
+    const pages = await updateStoredRecord(DISABLED_PAGES_KEY, stored => {
+      const next = (Array.isArray(stored) ? stored : []).filter(item => item !== page);
+      if (disabled) next.push(page);
+      return next;
+    });
+    broadcastKeys({ [DISABLED_PAGES_KEY]: pages });
+    return { disabled };
+  },
 
   [MSG.STORAGE_SET]: async ({ key, value }, sender) => {
     await applySet(key, value);
@@ -151,9 +166,9 @@ function forwardToFrame(tabId, { frameId, command }) {
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];
   if (!handler) return false;
-  const privileged = [MSG.SECRET_WRITE, MSG.SECRET_CLEAR, MSG.BILLING];
+  const privileged = [MSG.SECRET_WRITE, MSG.SECRET_CLEAR, MSG.BILLING, MSG.PAGE_DISABLED_SET];
   if (privileged.includes(message.type) && !sender?.url?.startsWith(api.runtime.getURL(''))) {
-    sendResponse({ error: 'Open Kareer Settings to manage credentials and purchases.' });
+    sendResponse({ error: message.type === MSG.PAGE_DISABLED_SET ? 'Open the Kareer popup to change page access.' : 'Open Kareer Settings to manage credentials and purchases.' });
     return false;
   }
 
@@ -204,7 +219,7 @@ async function announceNavigation(kind, { tabId, frameId, url }) {
   api.tabs.sendMessage(
     tabId,
     { type: MSG.NAV_COMMITTED, navigation: record },
-    { frameId: 0 },
+    frameId === 0 ? {} : { frameId: 0 },
     () => void api.runtime.lastError,
   );
 }

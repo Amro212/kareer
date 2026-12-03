@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { isJobPage, captureJob, activateJobPage } from '../../src/core/jobs.js';
+import { jobPageEvidence } from '../../src/core/jobDetection.js';
 import { observeJobPage } from '../../src/core/jobObserver.js';
 import { classifyPage, visibleText } from '../../src/core/pageClassifier.js';
 import { build } from 'esbuild';
@@ -33,7 +34,29 @@ test('generic application recognizes a labeled upload action with candidate fiel
   assert.equal(isJobPage(page('<section><h3>Personal information</h3><label>Name<input></label><label>Email<input></label><button>Upload resume</button></section>')), true);
 });
 test('generic submit-application action establishes intent with candidate fields', () => {
-  assert.equal(isJobPage(page('<section><h3>Personal information</h3><label>Name<input></label><label>Email<input></label><button>Submit application</button></section>')), true);
+  page('<section><h3>Personal information</h3><label>Name<input></label><label>Email<input></label><button>Submit application</button></section>');
+  assert.equal(isJobPage(document), true);
+  assert.equal(jobPageEvidence(document, { applicationOnly: true }).eligible, false);
+});
+test('a submit button outside its candidate form uses its native form association', () => {
+  page('<form id="application"><section><label>Name<input></label></section><section><label>Email<input type="email"></label></section></form><button form="application">Submit application</button>');
+  assert.equal(isJobPage(document), true);
+  document.querySelector('button').removeAttribute('form');
+  assert.equal(isJobPage(document), false);
+});
+test('pull-request selection labels supply neither résumé uploads nor applicant contact fields', () => {
+  page('<main><h1>All pull requests</h1><h3 id="pr-resume">Feature/resume tailor</h3><input type="checkbox" aria-labelledby="pr-resume"><h3 id="pr-name">Fix profile name edits</h3><input type="checkbox" aria-labelledby="pr-name"></main>', 'https://github.com/acme/project/pulls?q=is%3Apr+state%3Aclosed');
+  assert.equal(isJobPage(document), false);
+  assert.equal(jobPageEvidence(document, { applicationOnly: true }).eligible, false);
+});
+test('an ordinary text field mentioning a résumé cannot supply upload evidence', () => {
+  page('<form><label>Resume service feedback<textarea></textarea></label><label>Email<input type="email"></label></form>');
+  assert.equal(isJobPage(document), false);
+});
+test('an application action in chat does not borrow the composer or a separate contact form', () => {
+  page('<main><h1>Chat</h1><section><div role="textbox" aria-label="Message" contenteditable="true"></div><div role="button">Submit application</div></section><form><label>Name<input></label><label>Email<input type="email"></label></form></main>', 'https://muse.ai/thread/example?reference=/jobs/engineer');
+  assert.equal(isJobPage(document), false);
+  assert.equal(jobPageEvidence(document, { applicationOnly: true }).eligible, false);
 });
 test('open shadow application is recognized', () => {
   page('<candidate-portal></candidate-portal>');

@@ -20,6 +20,7 @@ export function createExtensionHost() {
   // Seeded from the background so a freshly loaded document inherits the tab's
   // navigation count instead of restarting at zero.
   let navigation = { id: 0, url: '', frameId: 0, kind: '', at: 0 };
+  let topPageUrl = '';
 
   function hydrate() {
     return Promise.all([
@@ -33,7 +34,8 @@ export function createExtensionHost() {
       for (const [key, value] of Object.entries(snapshot.data)) cache.set(key, value);
       keyPresent = Boolean(snapshot.hasApiKey);
       aiStatus = snapshot.aiStatus || { mode: 'byok', state: keyPresent ? 'ready' : 'activationNeeded' };
-      if (nav && !nav.error) navigation = nav;
+      topPageUrl ||= snapshot.topPageUrl || '';
+      if (nav && !nav.error && nav.id >= navigation.id) navigation = nav;
     });
   }
 
@@ -41,6 +43,7 @@ export function createExtensionHost() {
   api.runtime.onMessage.addListener((message) => {
     if (message?.type === MSG.NAV_COMMITTED && message.navigation) {
       navigation = message.navigation;
+      if (navigation.frameId === 0) topPageUrl = navigation.url;
       for (const listener of navListeners) {
         try { listener(navigation); } catch {}
       }
@@ -92,6 +95,7 @@ export function createExtensionHost() {
 
   return {
     name: 'extension',
+    topPageUrl: () => topPageUrl,
     capabilities: {
       // The panel lives in the page. Collecting the key there would expose it to
       // the content script, so the options page owns it instead.
