@@ -87,7 +87,7 @@ const BADGE_ICONS = {
  * Uses Shadow DOM and explicit CSS properties to prevent host page styles
  * (e.g. Ashby's global `div { line-height: 0 }` rule) from collapsing the badge.
  */
-export function initInlineRewriteBadge(onRewriteClick) {
+export function initInlineRewriteBadge(onRewriteClick, canRewrite = () => true) {
   if (document.getElementById(UI_IDS.INLINE_REWRITE)) {
     return;
   }
@@ -252,6 +252,11 @@ export function initInlineRewriteBadge(onRewriteClick) {
     e.preventDefault();
     e.stopPropagation();
     if (rewriting || !currentFocusedNarrativeField || typeof onRewriteClick !== 'function') return;
+    if (!canRewrite()) {
+      currentFocusedNarrativeField = null;
+      hideRewriteBadge();
+      return;
+    }
     const field = currentFocusedNarrativeField;
     rewriting = true;
     setBadgeState('loading');
@@ -279,6 +284,11 @@ export function initInlineRewriteBadge(onRewriteClick) {
     const target = e.target;
     if (!target || typeof target.getAttribute !== 'function') return;
     if (target.tagName === 'TEXTAREA' || target.getAttribute('contenteditable') === 'true') {
+      if (!canRewrite()) {
+        currentFocusedNarrativeField = null;
+        hideRewriteBadge();
+        return;
+      }
       if (currentFocusedNarrativeField !== target) {
         styleSelect.value = getSettings().narrativeStyle;
         setBadgeState(rewriting ? 'loading' : 'idle');
@@ -335,7 +345,7 @@ function positionRewriteBadge(target) {
 
   const badge = inlineRewriteEl;
   requestAnimationFrame(() => {
-    if (inlineRewriteEl !== badge) return;
+    if (inlineRewriteEl !== badge || currentFocusedNarrativeField !== target) return;
     badge.style.opacity = '1';
     badge.style.transform = 'translateY(0)';
   });

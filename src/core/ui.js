@@ -3622,7 +3622,7 @@ export function mountUI() {
           setBadgeState?.('idle', 'Rewrite with AI');
         }, 2500);
       }
-    });
+    }, () => jobPageEvidence(document, { applicationOnly: true }).eligible);
 
     startFormObserver(() => {
       refreshDetectedFields();
