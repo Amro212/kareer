@@ -18,6 +18,7 @@ import { snapshotMaterials, applyGeneratedMaterials, materialKind } from './mate
 import { collectPortableData, exportPayload } from './migration.js';
 import { logger } from './debug.js';
 import { testConnection, generateAutofillAnswers, rewriteNarrativeField } from './ai.js';
+import { discoveredCreditAnswer, formCreditBatch, verifiedCreditImprovement } from './form-credits.js';
 import { NARRATIVE_STYLES, getNarrativeStyle } from './narrative-styles.js';
 import { scanFormFields, harvestComboboxOptions, deduplicateFields, refreshField } from './fields/scanner.js';
 import { resolveComboboxSearchAnswers, resolveDiscoveredAnswers } from './autofill.js';
@@ -1891,7 +1892,7 @@ async function resolveRemoteSearchAnswers(response, context = {}) {
   try {
     const resolved = await generateAutofillAnswers(discovered, { ...context, allowSearch: false });
     const byId = new Map(resolved.answers.map((answer) => [answer.fieldId, answer]));
-    return { ...response, answers: response.answers.map((answer) => byId.get(answer.fieldId) || answer) };
+    return { ...response, answers: response.answers.map(answer => byId.has(answer.fieldId) ? discoveredCreditAnswer(byId.get(answer.fieldId), answer) : answer) };
   } catch (err) {
     logger.warn(`Embedded combobox search resolution failed: ${err.message}`);
     return response;
@@ -2127,12 +2128,14 @@ async function executeAutofillFlow() {
     if (currentJob?.pendingHydration) {
       await currentJob.pendingHydration;
     }
+    const credits = formCreditBatch();
+    const onCreditReceipt = credits.register;
     let aiResponse = { answers: [] }, aiFailure;
     const onAiFailure = error => { aiFailure = error; };
     if (normalized.length) {
       autofillProgress.statusText = detectAdapter().resolveAnswer || remoteFields.some(field => field.ats?.adapter) ? 'Resolving application answers...' : `Generating answers with AI (${aiLabel()})...`;
       updatePanelDOM();
-      aiResponse = await generateAutofillAnswers(normalized, { jobContext: currentJob, onAiFailure });
+      aiResponse = await generateAutofillAnswers(normalized, { jobContext: currentJob, onAiFailure, onCreditReceipt });
     }
     if (token !== autofillGeneration) return;
     if (window.location.href !== runUrl) throw new Error('Page changed during autofill. Inspect the current step before retrying.');
@@ -2140,9 +2143,9 @@ async function executeAutofillFlow() {
     if (!aiFailure && aiResponse.answers.some(answer => answer.searchQuery)) {
       autofillProgress.statusText = 'Searching for missing combobox options...';
       updatePanelDOM();
-      aiResponse = await resolveComboboxSearchAnswers(aiTargetFields, aiResponse, {jobContext:currentJob,isCurrent:()=>token===autofillGeneration && window.location.href===runUrl,onAiFailure});
+      aiResponse = await resolveComboboxSearchAnswers(aiTargetFields, aiResponse, {jobContext:currentJob,isCurrent:()=>token===autofillGeneration && window.location.href===runUrl,onAiFailure,onCreditReceipt});
       if (token !== autofillGeneration) return;
-      if (!aiFailure) aiResponse = await resolveRemoteSearchAnswers(aiResponse, {jobContext:currentJob,isCurrent:()=>token===autofillGeneration && window.location.href===runUrl,onAiFailure});
+      if (!aiFailure) aiResponse = await resolveRemoteSearchAnswers(aiResponse, {jobContext:currentJob,isCurrent:()=>token===autofillGeneration && window.location.href===runUrl,onAiFailure,onCreditReceipt});
       if (token !== autofillGeneration) return;
     }
     const answersMap = new Map(aiResponse.answers.map((a) => [a.fieldId, a]));
@@ -2186,6 +2189,7 @@ async function executeAutofillFlow() {
 
         logger.info(`Field action [${source === 'ai' ? 'AI' : source === 'saved' ? 'Saved' : 'Profile'}]: id=${field.id}, label="${field.label}"`);
 
+        const before = field.currentValue;
         const unchangedChoices = field.widget === 'ats-choice' && (await verifyField(field, answer.value)).verified;
         if (!unchangedChoices) {
           scrollToField(field.element);
@@ -2209,6 +2213,9 @@ async function executeAutofillFlow() {
         if (token !== autofillGeneration) break;
 
         if (verification.verified) {
+          if (verifiedCreditImprovement(field, answer, verification.actualValue, before)) {
+            credits.verified(answer, verification.actualValue, before);
+          }
           highlightVerifiedField(field.element);
           fieldResultsCache.set(field.id, {
             status: answer.provenance === 'guessed' ? FILL_STATUS.GUESSED : answer.inferred ? FILL_STATUS.INFERRED : FILL_STATUS.VERIFIED,
@@ -2262,6 +2269,8 @@ async function executeAutofillFlow() {
       if (token !== autofillGeneration) return;
 
       for (const result of remoteResults) {
+        if (result.creditImproved) credits.verified(answersMap.get(result.fieldId), result.value);
+        if (result.creditUnknown) credits.unknown(answersMap.get(result.fieldId));
         fieldResultsCache.set(result.fieldId, {
           status: result.status,
           value: result.value || '',
@@ -2277,6 +2286,8 @@ async function executeAutofillFlow() {
     }
 
 
+    const creditRecords = await credits.finish();
+    if (token !== autofillGeneration) return;
     if (aiFailure) throw aiFailure;
     refreshDetectedFields();
     const report = summarizeFieldResults(getAllDetectedFields(), fieldResultsCache);
@@ -2284,7 +2295,7 @@ async function executeAutofillFlow() {
     autofillProgress.total = report.total;
     autofillProgress.statusText = 'Autofill complete. Review field statuses below.';
     logger.info(`Autofill finished: ${report.filled} filled, ${report.failed.length} failed and ${report.untouched.length} untouched out of ${report.total} current fields.`);
-    if (!inspectContinue().count && inspectSubmit().count) await applicationEngine?.reviewFilledPage(fieldResultsCache);
+    if (!inspectContinue().count && inspectSubmit().count) await applicationEngine?.reviewFilledPage(fieldResultsCache, creditRecords);
   } catch (err) {
     if (token !== autofillGeneration) return;
     const msg = err?.message || String(err);

@@ -1,4 +1,5 @@
 import { generateAutofillAnswers } from './ai.js';
+import { discoveredCreditAnswer } from './form-credits.js';
 import { harvestComboboxOptions } from './fields/scanner.js';
 import { normalizeFieldsForAI } from './fields/normalize.js';
 import { logger } from './debug.js';
@@ -49,7 +50,7 @@ export async function resolveDiscoveredAnswers(fields, answers, context = {}) {
   try {
     const contextual = await generateAutofillAnswers(pending, {...context,allowSearch:false});
     const byId = new Map(contextual.answers.map(answer => [answer.fieldId,answer]));
-    return resolved.map(answer => byId.get(answer.fieldId) || answer);
+    return resolved.map(answer => byId.has(answer.fieldId) ? discoveredCreditAnswer(byId.get(answer.fieldId), answer) : answer);
   } catch (error) {
     logger.warn(`Discovered option resolution failed: ${error.message}`);
     return resolved;

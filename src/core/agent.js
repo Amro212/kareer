@@ -5,6 +5,7 @@ import { uploadResumeAndWait, isResumeField } from './resume.js';
 import { verifyField } from './fields/verify.js';
 import { scrollToField, highlightActiveField, highlightVerifiedField, highlightFailedField } from './fields/highlight.js';
 import { inspectValidation } from './validation.js';
+import { fieldValidationValues, verifiedCreditImprovement } from './form-credits.js';
 import { captureFixture } from './capture.js';
 import { classifyPage } from './pageClassifier.js';
 import { FILL_STATUS } from './constants.js';
@@ -93,6 +94,7 @@ export function createFieldAgent() {
 
       try {
         field.element = resolveLive(field);
+        const before = field.currentValue;
         const unchangedChoices = field.widget === 'ats-choice' && (await verifyField(field, answer.value)).verified;
         if (!unchangedChoices) {
           scrollToField(field.element);
@@ -108,12 +110,14 @@ export function createFieldAgent() {
           : { verified: false, actualValue: '', error: 'No exact option was selected or the field rejected the value' };
 
         if (verification.verified) {
+          const creditImproved = verifiedCreditImprovement(field, answer, verification.actualValue, before);
           highlightVerifiedField(field.element);
           results.push({
             fieldId: answer.fieldId,
             status: answer.provenance === 'guessed' ? FILL_STATUS.GUESSED : answer.inferred ? FILL_STATUS.INFERRED : FILL_STATUS.VERIFIED,
             provenance: answer.provenance || (answer.inferred ? 'inferred' : 'saved'),
-            value: verification.actualValue || answer.value,
+            value: verification.actualValue ?? answer.value,
+            creditImproved,
             inferred: Boolean(answer.inferred),
             source: answer.source || (answer.inferred ? 'ai' : 'profile'),
             label: field.label,
@@ -167,7 +171,7 @@ export function createFieldAgent() {
   async function validation() {
     const fields = scanFormFields(document);
     return {
-      errors: inspectValidation(fields).map((error) => ({ ...error, frameUrl: window.location.href })),
+      errors: fieldValidationValues(inspectValidation(fields), fields).map((error) => ({ ...error, frameUrl: window.location.href })),
     };
   }
 
@@ -206,7 +210,7 @@ export function createFieldAgent() {
     const observation=observePage(fields);
     return {pageType:page.type,reason:page.reason,url:location.href,adapter:detectAdapter().id,
       signature:JSON.stringify(observation),observation,fieldCount:fields.length,canContinue:Boolean(next.control && !isDisabled(next.control)),
-      canSubmit:Boolean(submit.control && !isDisabled(submit.control) && next.count < 2),navigationReason:next.count ? next.reason : submit.reason,errors:inspectValidation(fields),
+      canSubmit:Boolean(submit.control && !isDisabled(submit.control) && next.count < 2),navigationReason:next.count ? next.reason : submit.reason,errors:fieldValidationValues(inspectValidation(fields),fields),
       fields:normalizeFieldsForAI(fields),uploads:fields.filter(field => field.type === 'file').map(field => ({fieldId:field.id,required:field.required,currentValue:field.currentValue,label:field.label}))};
   }
 

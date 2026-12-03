@@ -37,7 +37,9 @@ export function renderPricingMarkdown() {
     '',
     ...requestCosts.map(([label, cost]) => `- ${label}: ${creditCount(cost)}`),
     '',
-    'One autofill run can make multiple requests. Plans are purchased in the Kareer extension under Settings → Kareer AI. There are no automatic top-ups.',
+    'Kareer returns a credit when it confirms that a form-filling request fixed no fields.',
+    '',
+    'One autofill run can make multiple requests. Plans are purchased in the Kareer extension under Settings → Kareer AI. Kareer never buys extra credits automatically.',
     '',
   ].join('\n');
 }

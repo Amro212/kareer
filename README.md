@@ -133,7 +133,9 @@ npm run build:extension
 
 ### Step 2: Turn On AI
 
-Filling from your saved profile works without AI. For AI answers, open **Settings → AI & billing** and choose **Start free trial** for 20 free credits over 30 days, or pick a plan. No account is required. See [pricing and request costs](https://kareer.itsamro.me/pricing/).
+Filling from your saved profile works without AI. For AI answers, open **Settings → Kareer AI** and choose **Start free trial** for 50 credits that expire after 30 days. You can also buy 450 credits for US$4.99 once or get 1,250 credits per paid month for US$9.99. Pack credits never expire. No account is required. See [pricing and request costs](https://kareer.itsamro.me/pricing/).
+
+Kareer returns a credit when it confirms that an AI form-filling request fixed no fields. A request that fixes at least one field or whose outcome could not be confirmed still uses its credit.
 
 Self-built copies can also use your own OpenRouter key. Create and fund a key in OpenRouter, then choose **Use my own OpenRouter key** in the local build’s settings. If the request returns “Unauthorized,” check the key, credit balance, and connection. [OpenRouter credits](https://openrouter.ai/credits)
 
@@ -269,7 +271,7 @@ other build keeps it. The store packaging workflow builds with `--production` an
 `KAREER_GATEWAY_ORIGIN` from the repository variable of the same name.
 `--gateway=https://…` overrides the gateway for non-production builds. Plan
 prices and credits come from `src/core/offers.json`, which the gateway, the
-extension and the website all read.
+extension and the website all read. The trial allowance and per-request credit costs come from `src/core/credits.json`.
 
 ### Testing & ATS Fixture Capture
 

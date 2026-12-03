@@ -296,6 +296,9 @@ test('pricing credit estimator gives a labeled range and a plan fit', async ({ p
   await expect(page.locator('.estimate-fit')).toContainText('Kareer Monthly covers even the high end');
   await slider.fill('400');
   await expect(page.locator('.estimate strong')).toHaveText('400–1,200');
+  await expect(page.locator('.estimate-fit')).toContainText('Kareer Monthly covers even the high end');
+  await slider.fill('450');
+  await expect(page.locator('.estimate strong')).toHaveText('450–1,350');
   await expect(page.locator('.estimate-fit')).toContainText('At the high end, add a Credit Pack');
 });
 
@@ -342,7 +345,7 @@ test('pricing lists both plans from the shared offers and explains that purchase
   await expect(page.getByRole('heading', { name: 'Kareer pricing and AI credits' })).toBeVisible();
   await expect(page.locator('.comparison-actions').getByRole('link', { name: 'Get Kareer' })).toHaveAttribute('href', '/setup/');
   await expect(page.locator('#buy-in-extension')).toContainText('All sales are final');
-  await expect(page.locator('#buy-in-extension')).toContainText('20 free credits');
+  await expect(page.locator('#buy-in-extension')).toContainText(`${credits.trial.credits} free credits`);
   await expect(page.locator('#buy-in-extension').getByRole('link', { name: 'kareer@itsamro.me' })).toHaveAttribute('href', 'mailto:kareer@itsamro.me');
   await expect(page.locator('main')).not.toContainText(/\bbot\b|auto-apply|OpenRouter/i);
   await page.goto('/terms/');
@@ -441,7 +444,7 @@ test('document tabs, FAQ disclosures and keyboard activation work', async ({ pag
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'A proper introduction.' })).toBeVisible();
   await page.getByText('What does Kareer cost?', { exact: true }).click();
-  await expect(page.getByText('US$9.99/month for 1,000 credits', { exact: false }).last()).toBeVisible();
+  await expect(page.getByText(`${offers.monthly.price}/month for ${offers.monthly.credits.toLocaleString('en-US')} credits`, { exact: false }).last()).toBeVisible();
 });
 
 test('scroll entrances animate once without shifting section layout', async ({ page }) => {

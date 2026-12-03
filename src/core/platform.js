@@ -46,6 +46,7 @@ export const platform = {
     // Hosts attach the Authorization header themselves so the key never has to
     // pass through core or, in the extension, through the content script.
     request: (options) => host.aiRequest(options),
+    refund: (receipt) => host.aiRefund?.(receipt),
   },
   tab: {
     bind: (sessionId) => host.tabBind(sessionId),

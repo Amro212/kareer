@@ -93,7 +93,7 @@ async function requestAiJson({ model, input, temperature = 0.2, timeout = AUTOFI
     throw new Error('AI response missing "answers" array');
   }
 
-  return { answers: parsed.answers, latencyMs };
+  return { answers: parsed.answers, latencyMs, creditReceipt: response.creditReceipt };
 }
 
 export async function testConnection() {
@@ -199,16 +199,16 @@ export async function testConnection() {
 }
 
 /** Resolve saved values first, then use one primary request for the page. */
-export async function generateAutofillAnswers(normalizedFields, { allowSearch = true, jobContext = null, repairErrors = [], onAiFailure } = {}) {
+export async function generateAutofillAnswers(normalizedFields, { allowSearch = true, jobContext = null, repairErrors = [], onAiFailure, onCreditReceipt } = {}) {
   const settings = getSettings();
   const profile = getProfile();
   const resolvedJob = jobContext || gmGet(STORAGE_KEYS.JOB) || null;
-  return generatePageAnswers(normalizedFields, { settings, profile, allowSearch, jobContext: resolvedJob, repairErrors, onAiFailure });
+  return generatePageAnswers(normalizedFields, { settings, profile, allowSearch, jobContext: resolvedJob, repairErrors, onAiFailure, onCreditReceipt });
 }
 
 // Adapters with resolveAnswer send only unresolved questions in one page request.
 // Known record values and owned option labels never need a model or a voice-edit pass.
-async function generatePageAnswers(fields, { settings, profile, allowSearch, jobContext, repairErrors, onAiFailure }) {
+async function generatePageAnswers(fields, { settings, profile, allowSearch, jobContext, repairErrors, onAiFailure, onCreditReceipt }) {
   const answers = [], unresolved = [];
   for (const field of fields) {
     const resolver = (field.ats?.adapter ? adapterById(field.ats.adapter) : detectAdapter()).resolveAnswer;
@@ -252,6 +252,7 @@ async function generatePageAnswers(fields, { settings, profile, allowSearch, job
     onAiFailure(error);
     return { answers: [], latencyMs: 0 };
   });
+  if (result.creditReceipt) onCreditReceipt?.(result.creditReceipt);
   const byId = new Map(unresolved.map(field => [field.fieldId, field]));
   const seen = new Set();
   for (const answer of result.answers) {
@@ -271,6 +272,7 @@ async function generatePageAnswers(fields, { settings, profile, allowSearch, job
     }
     if (!allowSearch || field.type !== 'combobox' || answer.value !== '' || typeof answer.searchQuery !== 'string' || answer.searchQuery.length > 200) delete answer.searchQuery;
     answer.source = 'ai';
+    if (result.creditReceipt) answer.creditRequestIds = [result.creditReceipt.id];
     answer.provenance = answer.provenance === 'guessed' ? 'guessed' : 'inferred';
     answer.inferred = true;
     if (!OPTION_FIELD_TYPES.has(field.type)) answer.value = stripModelDashes(answer.value);

@@ -4,7 +4,7 @@ import { SUPPORT_EMAIL } from '../../../core/endpoints.js';
 import OFFERS from '../../../core/offers.json' with { type: 'json' };
 import CREDITS from '../../../core/credits.json' with { type: 'json' };
 
-const COST_NOTE = `Autofill requests use 1 credit; a résumé or cover letter uses ${CREDITS.costs.document} and rewriting part of one uses ${CREDITS.costs.documentRewrite}.`;
+const COST_NOTE = `Autofill requests use 1 credit; a résumé or cover letter uses ${CREDITS.costs.document} and rewriting part of one uses ${CREDITS.costs.documentRewrite}. Kareer returns a credit when it confirms that a form-filling request fixed no fields.`;
 
 const $ = id => document.getElementById(id);
 const labels = { ready: 'Ready', activationNeeded: 'Activation needed', outOfCredits: 'Out of credits', loading: 'Checking balance…', unavailable: 'Temporarily unavailable' };
