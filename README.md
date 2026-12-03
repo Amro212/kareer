@@ -281,9 +281,14 @@ Kareer requires tests to pass on every code change to avoid regressions:
 # Run unit tests
 npm test
 
-# Run Playwright E2E tests (real browser loading the extension)
+# Build with the test gateway and run the full Playwright extension suite
+npm run build:extension -- --gateway=https://gateway.kareer.test
 npm run test:e2e
 ```
+
+With a default local build, Playwright can still run the local and OpenRouter
+tests. Tests that require managed Kareer AI are skipped until a gateway-enabled
+build is loaded.
 
 #### Capturing an ATS Bug Fixture
 If you encounter a form or ATS edge case that doesn't fill correctly:
