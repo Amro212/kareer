@@ -18,8 +18,7 @@ import { snapshotMaterials, applyGeneratedMaterials, materialKind } from './mate
 import { collectPortableData, exportPayload } from './migration.js';
 import { logger } from './debug.js';
 import { testConnection, generateAutofillAnswers, rewriteNarrativeField } from './ai.js';
-import { inspectValidation } from './validation.js';
-import { discoveredCreditAnswer, formCreditBatch, sameFieldValue } from './form-credits.js';
+import { discoveredCreditAnswer, formCreditBatch, verifiedCreditImprovement } from './form-credits.js';
 import { NARRATIVE_STYLES, getNarrativeStyle } from './narrative-styles.js';
 import { scanFormFields, harvestComboboxOptions, deduplicateFields, refreshField } from './fields/scanner.js';
 import { resolveComboboxSearchAnswers, resolveDiscoveredAnswers } from './autofill.js';
@@ -2214,10 +2213,8 @@ async function executeAutofillFlow() {
         if (token !== autofillGeneration) break;
 
         if (verification.verified) {
-          const exact = Boolean(field.ats?.adapter) || !['text','textarea','email','tel','url','number','contenteditable'].includes(field.type)
-            || sameFieldValue(verification.actualValue, answer.value);
-          if (answer.creditRequestIds && exact && !inspectValidation([field]).some(error => error.fieldId === field.id)) {
-            credits.verified(answer, verification.actualValue ?? answer.value, before);
+          if (verifiedCreditImprovement(field, answer, verification.actualValue, before)) {
+            credits.verified(answer, verification.actualValue, before);
           }
           highlightVerifiedField(field.element);
           fieldResultsCache.set(field.id, {

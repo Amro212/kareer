@@ -7,6 +7,7 @@ import { createSession, restoreSession, saveSession } from '../../src/core/sessi
 import { rememberAnswer, recallAnswer } from '../../src/core/memory.js';
 import { classifyPage, isVisible, isApplicationForm } from '../../src/core/pageClassifier.js';
 import { inspectValidation } from '../../src/core/validation.js';
+import { verifiedCreditImprovement } from '../../src/core/form-credits.js';
 import { findContinue, inspectSubmit } from '../../src/core/navigation.js';
 import { pageSignature } from '../../src/core/navigation.js';
 import { createApplicationEngine } from '../../src/core/application.js';
@@ -1942,4 +1943,19 @@ test('a partial fill keeps its charge while both ineffective repairs are refunde
     assert.equal(requests, 3);
     assert.deepEqual(refunded, ['request-2', 'request-3']);
   } finally { engine.destroy(); }
+});
+
+test('credit validation uses the verified value of an initially empty field and checks site rejections', () => {
+  render(input('why', 'Why this role?') + '<select id="city" aria-label="City" required><option value="">Choose</option><option value="Toronto">Toronto</option></select>');
+  const fields = scanFormFields();
+  assert.equal(fields.length, 2);
+  for (const field of fields) {
+    const value = field.type === 'select' ? 'Toronto' : 'Applicant answer';
+    const answer = { fieldId: field.id, value, creditRequestIds: ['request-1'] };
+    assert.equal(field.currentValue, '');
+    field.element.value = value;
+    assert.equal(verifiedCreditImprovement(field, answer, value, field.currentValue), true);
+    field.element.setAttribute('aria-invalid', 'true');
+    assert.equal(verifiedCreditImprovement(field, answer, value, field.currentValue), false);
+  }
 });

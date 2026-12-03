@@ -1,8 +1,17 @@
 import { platform } from './platform.js';
+import { inspectValidation } from './validation.js';
 
 export function sameFieldValue(left, right) {
   if (Array.isArray(left) || Array.isArray(right)) return JSON.stringify(left) === JSON.stringify(right);
   return String(left ?? '').trim() === String(right ?? '').trim();
+}
+
+export function verifiedCreditImprovement(field, answer, actualValue, previousValue) {
+  if (!answer.creditRequestIds || sameFieldValue(actualValue, previousValue)) return false;
+  const exact = Boolean(field.ats?.adapter) || !['text', 'textarea', 'email', 'tel', 'url', 'number', 'contenteditable'].includes(field.type)
+    || sameFieldValue(actualValue, answer.value);
+  // The verified value can be newer than the scan, especially for asynchronous widgets.
+  return exact && !inspectValidation([{ ...field, currentValue: actualValue }]).some(error => error.fieldId === field.id);
 }
 
 // Carry the search request's contribution into the request that resolves its choices.

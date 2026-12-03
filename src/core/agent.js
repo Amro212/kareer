@@ -5,7 +5,7 @@ import { uploadResumeAndWait, isResumeField } from './resume.js';
 import { verifyField } from './fields/verify.js';
 import { scrollToField, highlightActiveField, highlightVerifiedField, highlightFailedField } from './fields/highlight.js';
 import { inspectValidation } from './validation.js';
-import { fieldValidationValues, sameFieldValue } from './form-credits.js';
+import { fieldValidationValues, verifiedCreditImprovement } from './form-credits.js';
 import { captureFixture } from './capture.js';
 import { classifyPage } from './pageClassifier.js';
 import { FILL_STATUS } from './constants.js';
@@ -110,10 +110,7 @@ export function createFieldAgent() {
           : { verified: false, actualValue: '', error: 'No exact option was selected or the field rejected the value' };
 
         if (verification.verified) {
-          const exact = Boolean(field.ats?.adapter) || !['text','textarea','email','tel','url','number','contenteditable'].includes(field.type)
-            || sameFieldValue(verification.actualValue, answer.value);
-          const creditImproved = Boolean(answer.creditRequestIds && exact && !sameFieldValue(before, verification.actualValue)
-            && !inspectValidation([field]).some(error => error.fieldId === field.id));
+          const creditImproved = verifiedCreditImprovement(field, answer, verification.actualValue, before);
           highlightVerifiedField(field.element);
           results.push({
             fieldId: answer.fieldId,
