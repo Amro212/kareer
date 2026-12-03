@@ -16,13 +16,13 @@ if (staging && production) throw new Error('Choose --staging or --production, no
 const gatewayArg = process.argv.find(arg => arg.startsWith('--gateway='))?.slice('--gateway='.length);
 if (gatewayArg && production) throw new Error('Production builds read KAREER_GATEWAY_ORIGIN, not --gateway.');
 const productionGateway = new URL(process.env.KAREER_GATEWAY_ORIGIN || PRODUCTION_GATEWAY_ORIGIN);
-// Release packages use the production gateway; local, watch and staging builds use the staging Worker.
-const gateway = production ? productionGateway : new URL(gatewayArg || STAGING_GATEWAY_ORIGIN);
-for (const url of [gateway, productionGateway]) {
+// Local builds use a personal OpenRouter key unless a development gateway is explicitly supplied.
+const gateway = production ? productionGateway : gatewayArg ? new URL(gatewayArg) : null;
+for (const url of [gateway, productionGateway].filter(Boolean)) {
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Gateway must be an HTTPS origin.');
 }
-if (!production && gateway.origin === productionGateway.origin) throw new Error('Only --production builds may use the production gateway.');
-if (production && gateway.origin === STAGING_GATEWAY_ORIGIN) throw new Error('Production builds cannot use the staging gateway.');
+if (!production && [productionGateway.origin, PRODUCTION_GATEWAY_ORIGIN].includes(gateway?.origin)) throw new Error('Only --production builds may use the production gateway.');
+if (gateway?.origin === STAGING_GATEWAY_ORIGIN) throw new Error('The hosted staging gateway has been retired.');
 const distDir = path.join(rootDir, 'dist', ...(staging ? ['staging'] : []));
 const pkgPath = path.join(rootDir, 'package.json');
 const cachePath = path.join(distDir, '.build-cache.json');
@@ -203,7 +203,7 @@ function extensionOptions(pkg, browser) {
     define: {
       ...shared(pkg).define,
       __TARGET_BROWSER__: JSON.stringify(browser),
-      KAREER_GATEWAY_URL: JSON.stringify(gateway.origin),
+      KAREER_GATEWAY_URL: JSON.stringify(gateway?.origin || ''),
       KAREER_BYOK: JSON.stringify(!production),
     },
   };
@@ -218,7 +218,7 @@ function writeExtensionStaticFiles(pkg, browser) {
   const overlay = JSON.parse(fs.readFileSync(path.join(extDir, `manifest.${browser}.json`), 'utf8'));
   const manifest = { ...base, ...overlay, version: pkg.version };
   // Every build uses its configured gateway. Self-built copies also support BYOK.
-  const aiHostPermissions = [`${gateway.origin}/*`];
+  const aiHostPermissions = gateway ? [`${gateway.origin}/*`] : [];
   if (!production) aiHostPermissions.push('https://openrouter.ai/*');
   manifest.host_permissions = [...aiHostPermissions, ...manifest.host_permissions];
   if (manifest.optional_host_permissions) manifest.optional_host_permissions.unshift(...aiHostPermissions);

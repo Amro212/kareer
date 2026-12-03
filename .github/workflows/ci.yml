@@ -32,7 +32,7 @@ jobs:
 
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - run: npm run build -- --gateway=https://gateway.kareer.test
       - run: npx web-ext lint --source-dir=dist/firefox
       - run: npm ci --prefix site
       - run: npm run typecheck --prefix site
