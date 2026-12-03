@@ -72,6 +72,10 @@ export const workableAdapter = {
     const label = element.closest('label')?.querySelector('[id^="radio_label_"]');
     return label ? cleanText(label.textContent) : '';
   },
+  radioChecked(element) {
+    const state = element.closest('[data-ui="option"][role="radio"]')?.getAttribute('aria-checked');
+    return state === 'true' ? true : state === 'false' ? false : undefined;
+  },
   comboboxParts(element) {
     // The displayed input is readonly. Workable creates a separate search
     // input inside some menus; these closed-choice lists can be read directly.

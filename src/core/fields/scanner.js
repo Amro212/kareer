@@ -1,6 +1,6 @@
 import { FIELD_TYPES, UI_IDS } from '../constants.js';
 import { detectAdapter } from '../adapters/index.js';
-import { extractLabel, extractGroupLabel, extractOptionLabel, extractDescription, choiceValue } from './labels.js';
+import { extractLabel, extractGroupLabel, extractOptionLabel, extractDescription, choiceValue, isRadioChecked } from './labels.js';
 import { logger } from '../debug.js';
 import { getProfile } from '../storage.js';
 import { isResidenceLabel, locationMatches } from '../location.js';
@@ -200,11 +200,11 @@ export function scanFormFields(root = document) {
         return {
           value: choiceValue(r, radioEls),
           label: optionLabel || r.value,
-          checked: r.checked,
+          checked: isRadioChecked(r, adapter),
         };
       });
 
-      const checkedRadio = radioEls.find((r) => r.checked);
+      const checkedRadio = radioEls.find(r => isRadioChecked(r, adapter));
       const currentValue = checkedRadio ? choiceValue(checkedRadio, radioEls) : '';
 
       detectedFields.push({

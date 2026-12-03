@@ -1,9 +1,9 @@
 import { FIELD_TYPES } from '../constants.js';
 import { readComboboxSelection, optionKey, waitForComboboxSelection, findExactOption } from './combobox.js';
 import { detectAdapter } from '../adapters/index.js';
-import { choiceValue } from './labels.js';
+import { choiceValue, isRadioChecked } from './labels.js';
 import { readCheckboxQuestion } from '../adapters/application-fields.js';
-import { formatMonthDayYear } from './dates.js';
+import { formatIsoDate, formatMonthDayYear } from './dates.js';
 
 export async function verifyField(field, expectedValue) {
   if (!field || !field.element) {
@@ -20,6 +20,12 @@ export async function verifyField(field, expectedValue) {
   }
 
   const expectedStr = String(expectedValue || '').trim().toLowerCase();
+  if (field.element.type === 'date') {
+    const actualValue = field.element.value;
+    const verified = Boolean(actualValue && field.element.validity.valid &&
+      (!expectedStr || actualValue === formatIsoDate(expectedValue)));
+    return { verified, actualValue, error: verified ? undefined : 'The date did not persist in the input' };
+  }
   if (field.ats?.adapter === 'workable' && field.ats.dateFormat === 'MM/DD/YYYY') {
     const actualValue = field.element.value;
     const actual = formatMonthDayYear(actualValue);
@@ -43,13 +49,14 @@ export async function verifyField(field, expectedValue) {
   switch (field.type) {
     case FIELD_TYPES.RADIO: {
       const radios = field.elements || [field.element];
-      const checkedRadio = radios.find((r) => r.checked);
-      if (!checkedRadio) {
+      const adapter = detectAdapter();
+      const checked = radios.filter(r => isRadioChecked(r, adapter));
+      if (checked.length !== 1) {
         return { verified: false, actualValue: '', error: 'No option selected' };
       }
-      const actualVal = choiceValue(checkedRadio, radios);
+      const actualVal = choiceValue(checked[0], radios);
       const option = findExactOption(field.options || [], expectedValue, field);
-      const verified = Boolean(option && radios.filter(r => r.checked).length === 1 && optionKey(actualVal) === optionKey(option.value));
+      const verified = Boolean(option && optionKey(actualVal) === optionKey(option.value));
       return { verified, actualValue: actualVal, error: verified ? undefined : 'Selected radio does not match the expected option' };
     }
 

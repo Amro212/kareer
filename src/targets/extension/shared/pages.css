@@ -191,6 +191,7 @@ button.icon-btn:disabled, button.secondary.icon-btn:disabled { opacity: 0.35 !im
 .inline-date-toggle input[type="checkbox"] { width: 13px; height: 13px; min-width: 13px; }
 
 .date-picker-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.history-date-picker { grid-template-columns: minmax(0, 1.3fr) minmax(0, .75fr) minmax(0, 1fr); }
 .date-picker-row select { width: 100%; padding: 8px 10px; background: var(--kr-bg-0); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-sm); color: var(--kr-text-1); font-size: 13px; cursor: pointer; }
 .date-picker-row select:focus { border-color: var(--kr-focus); outline: 2px solid var(--kr-focus); outline-offset: 1px; }
 .date-picker-row select:disabled { opacity: 0.45; cursor: not-allowed; background: var(--kr-bg-1); border-color: var(--kr-line); }

@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Breezy work history and education</title>
+<!-- Work and education controls reduced from the public Click Learning application, captured 2026-12-03. -->
+<h1>Fixture role</h1>
+<form ng-controller="FormWithQuestionnaireCtrl" ng-submit="apply()">
+<label for="name">Name</label><input id="name" name="cName" required>
+<label for="email">Email</label><input id="email" name="cEmail" type="email" required>
+<div class="file-input-container">
+  <a class="resume" ng-disabled="uploadingResume">Upload Resume</a>
+  <input id="main-attachment" name="cResume" type="file" ng-file-select="onFileSelect($files)" style="display:none" required>
+</div>
+<div class="section">
+<div class="section-header">
+<h2 class="polygot">Experience</h2>
+</div>
+<div class="section-header">
+<h3>
+<span class="polygot">Work History</span>
+</h3>
+</div>
+<ul>
+<li class="experience" ng-repeat="candidatePosition in candidate.work_history">
+<input class="polygot" ng-model="candidatePosition.company_name" placeholder="Company" type="text" name="">
+<input class="polygot" ng-model="candidatePosition.title" placeholder="Title" type="text" name="">
+<textarea name="" class="polygot" ng-model="candidatePosition.summary" placeholder="Summary">
+</textarea>
+<span class="polygot date-label">Start date</span>
+<input class="polygot input-date" ng-model="candidatePosition.date_start" ng-change="onChangeDateField(&quot;work_history&quot;, &quot;start_date&quot;, $index)" placeholder="Company" type="date" name="">
+<span class="polygot date-label">End date</span>
+<input class="polygot input-date" ng-model="candidatePosition.date_end" ng-change="onChangeDateField(&quot;work_history&quot;, &quot;end_date&quot;, $index)" placeholder="Company" type="date" name="">
+<a ng-click="e.preventDefault(); deletePosition($index)" class="blue bzyLinkColor polygot date-label del-pos">Delete</a>
+</li>
+</ul>
+<div class="section-footer">
+<a class="blue bzyLinkColor" ng-click="e.preventDefault(); addPosition()">
+<i class="fa fa-plus">
+</i>
+<span> </span>
+<span class="polygot">Add Position</span>
+</a>
+</div>
+<div class="section-header">
+<h3>
+<span class="polygot">Education</span>
+</h3>
+</div>
+<ul>
+<li class="experience" ng-repeat="candidateSchool in candidate.education">
+<input class="polygot" ng-model="candidateSchool.school_name" placeholder="School" type="text" name="">
+<input class="polygot" ng-model="candidateSchool.field_of_study" placeholder="Field of Study" type="text" name="">
+<textarea name="" class="polygot" ng-model="candidateSchool.summary" placeholder="Summary">
+</textarea>
+<span class="polygot date-label">Start date</span>
+<input class="polygot input-date" ng-model="candidateSchool.date_start" ng-change="onChangeDateField(&quot;education&quot;, &quot;start_date&quot;, $index)" placeholder="Company" type="date" name="">
+<span class="polygot date-label">End date</span>
+<input class="polygot input-date" ng-model="candidateSchool.date_end" ng-change="onChangeDateField(&quot;education&quot;, &quot;end_date&quot;, $index)" placeholder="Company" type="date" name="">
+<a ng-click="e.preventDefault(); deleteEducation($index)" class="blue bzyLinkColor polygot date-label del-pos">Delete</a>
+</li>
+</ul>
+<div class="section-footer">
+<a class="blue bzyLinkColor" ng-click="e.preventDefault(); addEducation()">
+<i class="fa fa-plus">
+</i>
+<span> </span>
+<span class="polygot">Add Education</span>
+</a>
+</div>
+<div class="section-header">
+<h3>
+<span class="polygot">Experience Summary</span>
+<span class="required">*</span>
+</h3>
+</div>
+</div>
+<ul><li class="apply-button"><button type="submit">Submit application</button></li></ul>
+</form>

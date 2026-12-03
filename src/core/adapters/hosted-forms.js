@@ -2,6 +2,7 @@ import { applicationAnswer, applicationMetadata, applicationOptionMatches, appli
 import { prepareApplicationSections } from './application-sections.js';
 import { cleanText } from '../fields/labels.js';
 import { isVisible } from '../pageClassifier.js';
+import { waitForResumeParsing } from '../resume.js';
 import { genericAdapter } from './generic.js';
 
 const RIPPLING_FIELD = '[data-testid="field"]';
@@ -11,7 +12,7 @@ const ripplingDeliveredFiles = new WeakMap();
 const TEAMTAILOR_LOCATION = 'input[name="candidate[location][query]"]';
 const breezyRows = 'li[ng-repeat*="candidatePosition"], li[ng-repeat*="candidateSchool"]';
 const breezySections = [
-  { section: '.section:has(> .section-footer > a[ng-click*="addPosition"])', row: 'li[ng-repeat*="candidatePosition"]', add: 'a[ng-click*="addPosition"]', records: 'workExperiences', identity: ['company', 'title'] },
+  { section: '.section:has(> .section-footer > a[ng-click*="addPosition"])', row: 'li[ng-repeat*="candidatePosition"]', add: 'a[ng-click*="addPosition"]', records: 'workExperiences', identity: ['company', 'title'], allowPrimaryMatch: false },
   { section: '.section:has(> .section-footer > a[ng-click*="addEducation"])', row: 'li[ng-repeat*="candidateSchool"]', add: 'a[ng-click*="addEducation"]', records: 'education', identity: ['institution', 'degree'] },
 ];
 
@@ -38,6 +39,7 @@ function hostedForm({ id, label, host, selector, bindings = {}, exclude, parsesR
       const title = element.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean)
         .map(id => element.getRootNode().getElementById?.(id))
         .find(node => node && node !== element && !element.contains(node) && node.textContent.trim())
+        || (id === 'breezy' && element.type === 'date' && element.previousElementSibling?.matches('.date-label') ? element.previousElementSibling : null)
         || (id === 'clearcompany' && element.type === 'file' ? element.closest('.file-field, .file-upload-field, .form-field')?.querySelector('label, .field-name') : null);
       const metadata = applicationMetadata(element, id, { title, rowSelector });
       const binding = fields.find(([selector]) => element.matches(selector));
@@ -81,7 +83,11 @@ export const hostedFormAdapters = [
     submit: 'li.apply-button > button[type="submit"]',
     parsesResume: true,
     rowSelector: breezyRows,
-    prepareSections(doc, profile, options) {
+    uploadBusy(doc) {
+      return [...(this.applicationRoot(doc)?.querySelectorAll('a[ng-disabled="uploadingResume"]:is([disabled], [aria-disabled="true"])') || [])].some(isVisible);
+    },
+    async prepareSections(doc, profile, options) {
+      if (this.uploadBusy(doc)) await waitForResumeParsing({ doc, isCurrent: options?.isCurrent });
       return prepareApplicationSections(doc, profile, this, breezySections, options);
     },
     bindings: {

@@ -80,6 +80,7 @@ export const FILL_STATUS = {
   VERIFIED: 'verified',
   FAILED: 'failed',
   SKIPPED: 'skipped',
+  UNTOUCHED: 'untouched',
   INFERRED: 'inferred',
   GUESSED: 'guessed',
 };

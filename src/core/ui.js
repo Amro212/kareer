@@ -2408,7 +2408,9 @@ function renderFieldReviewSection() {
     const fieldId = item.field.id || item.field.fieldId;
     const label = item.field.label || item.result?.label || fieldId;
     const val = item.result?.value ?? item.field.currentValue ?? '';
-    const displayVal = val !== '' ? String(val) : 'Empty';
+    const selected = item.field.ats?.adapter === 'workable' && item.field.type === 'radio'
+      ? item.field.options?.find(option => String(option.value) === String(val)) : null;
+    const displayVal = val !== '' ? selected?.label || String(val) : 'Empty';
 
     let sourceBadge = '';
     if (val !== '' && item.result?.status !== FILL_STATUS.UNTOUCHED) {
@@ -2433,7 +2435,7 @@ function renderFieldReviewSection() {
         </div>
         <div class="kr-review-meta">
           ${sourceBadge}
-          <span class="kr-badge ${badgeClass}">${badgeLabel}</span>
+          <span class="kr-badge ${badgeClass}" title="${escapeHtml(item.result?.error || '')}">${badgeLabel}</span>
           <button type="button" class="kr-btn kr-btn-secondary kr-btn-small kr-locate-field-btn" data-field-id="${escapeHtml(fieldId)}" title="Scroll to and highlight field">
             ${ICONS.locate}
           </button>
@@ -2463,7 +2465,8 @@ function renderFieldReviewSection() {
         ${total === 0 ? '<div style="font-size: 12px; color: var(--kr-text-3); text-align: center; padding: 12px;">No form fields detected on this page.</div>' : ''}
         ${failedFields.map(i => renderItem(i, 'kr-badge-red', 'FAILED')).join('')}
         ${inferredFields.map(i => renderItem(i, 'kr-badge-amber', i.result?.provenance === 'guessed' || i.result?.status === FILL_STATUS.GUESSED ? 'GUESSED' : 'INFERRED')).join('')}
-        ${untouchedFields.map(i => renderItem(i, '', 'UNTOUCHED')).join('')}
+        ${untouchedFields.map(i => i.field.required && i.result?.error
+          ? renderItem(i, 'kr-badge-amber', 'NEEDS INPUT') : renderItem(i, '', 'UNTOUCHED')).join('')}
         ${verifiedFields.map(i => renderItem(i, 'kr-badge-green', 'VERIFIED')).join('')}
       </div>
     </div>

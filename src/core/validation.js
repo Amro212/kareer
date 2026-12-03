@@ -3,6 +3,7 @@ import { isDisabled } from './navigation.js';
 import { detectAdapter } from './adapters/index.js';
 import { readCheckboxQuestion } from './adapters/application-fields.js';
 import { isVisibleField } from './fields/scanner.js';
+import { isRadioChecked } from './fields/labels.js';
 
 // ARIA alerts announce success and progress as well as errors.
 function isErrorMessage(node) {
@@ -26,11 +27,13 @@ export function inspectValidation(fields, control = null, doc = document) {
     // ATS widgets can persist an attachment then clear the required native input.
     // Acceptance replaces valueMissing only; explicit rejection still wins.
     const acceptedUpload = field.type === 'file' && adapter.uploadState?.(el)?.accepted;
-    // Only adapter-confirmed group requirements replace individual native required flags.
-    const groupRequirement = field.widget === 'ats-choice' && field.ats?.requiredAtGroup;
+    // An adapter can establish group selection independently of its hidden inputs.
+    const radios = field.type === 'radio' ? field.elements || [el] : [];
+    const groupRequirement = field.widget === 'ats-choice' && field.ats?.requiredAtGroup ||
+      radios.some(radio => adapter.radioChecked?.(radio) === true);
     const invalid = controls.some(node => node.getAttribute('aria-invalid') === 'true' || node.validity?.valid === false && !((acceptedUpload || groupRequirement) && node.validity.valueMissing && !node.validity.customError));
     const selection = field.widget === 'ats-choice' ? readCheckboxQuestion(field) : field.widget ? adapter.readChoice?.(field) : null;
-    const missing = field.required && (field.widget ? field.ats?.multiple ? !selection?.length : selection?.length !== 1 : field.type === 'checkbox' ? !el.checked : field.type === 'radio' ? !(field.elements || [el]).some(r => r.checked) : !String(field.currentValue ?? '').trim());
+    const missing = field.required && (field.widget ? field.ats?.multiple ? !selection?.length : selection?.length !== 1 : field.type === 'checkbox' ? !el.checked : field.type === 'radio' ? !radios.some(r => isRadioChecked(r, adapter)) : !String(field.currentValue ?? '').trim());
     const messages = nodes.filter(node => invalid || isErrorMessage(node));
     messages.forEach(node => owned.add(node));
     if (invalid || missing || messages.some(node => visibleText(node))) errors.push({ fieldId: field.id, label: field.label, kind: el.getAttribute('aria-invalid') === 'true' || messages.length ? 'semantic' : 'native', message: messages.map(visibleText).filter(Boolean).join(' ') || el.validationMessage || 'Required value missing or rejected.' });

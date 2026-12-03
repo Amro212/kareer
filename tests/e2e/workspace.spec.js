@@ -71,6 +71,35 @@ test('Profile starts as summaries; section saves and cancellation preserve other
   expect(errors).toEqual([]);
 });
 
+test('Profile saves optional days for work and education without changing month-only dates', async ({ kr }) => {
+  const page = await openProfile(kr);
+  const work = section(page, 'work');
+  await work.getByRole('button', { name: 'Edit experience' }).click();
+  await work.locator('.card-header').click();
+  await expect(work.locator('.work-start-day')).toHaveValue('');
+  await expect(work.locator('.work-end-day')).toBeDisabled();
+  await work.locator('.work-start-day').selectOption('15');
+  await work.getByRole('button', { name: 'Save section' }).click();
+  await expect.poll(async () => (await kr.readStorage('kr:profile')).workExperiences[0].startDate).toBe('2022-06-15');
+  expect((await kr.readStorage('kr:profile')).education[0].endDate).toBe('2022-05');
+
+  const education = section(page, 'education');
+  await education.getByRole('button', { name: 'Edit education' }).click();
+  await education.locator('.card-header').click();
+  await education.locator('.edu-end-day').selectOption('31');
+  await education.locator('.edu-end-month').selectOption('04');
+  await expect(education.locator('.edu-end-day')).toHaveValue('');
+  await education.locator('.edu-end-day').selectOption('30');
+  await education.getByRole('button', { name: 'Save section' }).click();
+  await expect.poll(async () => (await kr.readStorage('kr:profile')).education[0].endDate).toBe('2022-04-30');
+
+  await page.reload();
+  await work.getByRole('button', { name: 'Edit experience' }).click();
+  const startDay = work.locator('.work-start-day');
+  if (!await startDay.isVisible()) await work.locator('.card-header').click();
+  await expect(startDay).toHaveValue('15');
+});
+
 test('Profile stays centered in the available content area at wide and compact widths', async ({ kr }) => {
   const page = await openProfile(kr);
   for (const width of [2048, 1440, 900, 390]) {

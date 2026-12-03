@@ -404,13 +404,14 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       }
       if (!entry || entry.value === '' || entry.value == null) {
         if (original.required && entry && entry.value === '') {
+          const needsInput = original.ats?.adapter === 'workable';
           results.set(original.id, {
-            status: 'failed',
+            status: needsInput ? 'untouched' : 'failed',
             provenance: entry.provenance || 'unresolved',
             value: '',
             inferred: Boolean(entry.inferred),
             source: entry.source || 'profile',
-            error: 'No matching option found for required field.',
+            error: needsInput ? 'Kareer has no supported answer for this required field.' : 'No matching option found for required field.',
           });
           emit();
         }
@@ -439,8 +440,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       const verified = filled && live ? await verifyField(live, entry.value) : { verified: false };
       logger.info(`Timing[${field.id}]: fill=${filledAt-started}ms, settle=${settledAt-filledAt}ms, verify=${Date.now()-settledAt}ms`);
       // Phase 2's generic verifier only checks non-empty values. Workflow requires exact persistence.
-      let exact = Boolean(field.ats?.adapter) || !['text', 'textarea', 'email', 'tel', 'url', 'number', 'contenteditable'].includes(field.type) || String(verified.actualValue ?? '').trim() === String(entry.value).trim();
-      if (['select', 'radio'].includes(field.type) && !field.widget) exact = field.options.some(o => (String(o.value) === String(entry.value) || o.label === String(entry.value)) && String(o.value) === String(verified.actualValue));
+      const exact = Boolean(field.ats?.adapter) || !['text', 'textarea', 'email', 'tel', 'url', 'number', 'contenteditable'].includes(field.type) || String(verified.actualValue ?? '').trim() === String(entry.value).trim();
       const valid = verified.verified && exact && !inspectValidation([live]).some(error => error.fieldId === live.id);
       results.set(field.id, {
         status: valid ? entry.provenance === 'guessed' ? 'guessed' : entry.inferred ? 'inferred' : 'verified' : 'failed',
@@ -800,15 +800,19 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         const errors = validation(scanFormFields());
         if (errors.length) {
           if (await repair(errors, step, token, signature)) continue;
-          for (const err of errors) {
-            if (err.fieldId && results.get(err.fieldId)?.status !== 'verified') {
+          const liveFields = scanFormFields();
+          for (const err of validation(liveFields)) {
+            const field = liveFields.find(candidate => candidate.id === err.fieldId);
+            const result = results.get(err.fieldId);
+            if (field && result?.status !== 'verified') {
+              const needsInput = field.ats?.adapter === 'workable' && field.required && unfilled(field) && result?.status !== 'failed';
               results.set(err.fieldId, {
-                status: 'failed',
+                status: needsInput ? 'untouched' : 'failed',
                 provenance: 'unresolved',
-                value: '',
+                value: field.currentValue,
                 inferred: false,
-                source: 'validation',
-                error: err.message || 'Required field missing or rejected.',
+                source: result?.source || 'validation',
+                error: needsInput ? result?.error || 'Kareer has no supported answer for this required field.' : err.message || 'Required value missing or rejected.',
               });
             }
           }

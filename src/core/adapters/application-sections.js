@@ -49,7 +49,7 @@ export async function prepareApplicationSections(doc, profile, adapter, recipes,
         return recipe.identity.some(name => actual[name]) && recipe.identity.every(name => !actual[name] || optionKey(actual[name]) === optionKey(record[name]));
       });
       const primary=recipe.identity[0];
-      if (!candidates.length && records.filter(saved=>optionKey(saved[primary])===optionKey(record[primary])).length===1) {
+      if (recipe.allowPrimaryMatch !== false && !candidates.length && records.filter(saved=>optionKey(saved[primary])===optionKey(record[primary])).length===1) {
         candidates=rows().filter(row=>!completeRows.has(row) && optionKey(values(row,adapter)[primary])===optionKey(record[primary]));
       }
       const previous=progress[`${recipe.records}:${record.id}`];

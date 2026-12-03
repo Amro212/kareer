@@ -84,6 +84,52 @@ function buildYearMonth(year, month) {
   return '';
 }
 
+function historyDayOptions(year, month, selected) {
+  const days = year && month ? new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate() : 0;
+  let html = '<option value="">Day</option>';
+  for (let day = 1; day <= days; day++) {
+    const value = String(day).padStart(2, '0');
+    html += `<option value="${value}" ${value === selected ? 'selected' : ''}>${day}</option>`;
+  }
+  return html;
+}
+
+function historyDatePicker(prefix, side, value, disabled = false) {
+  const { year, month } = parseYearMonth(value);
+  const day = year && month ? value.split('-')[2] : '';
+  const label = side === 'start' ? 'Start' : 'End';
+  const group = `${prefix}-${side}`;
+  return `
+    <div class="date-picker-row history-date-picker" data-history-date="${group}">
+      <select class="${group}-month" aria-label="${label} month" ${disabled ? 'disabled' : ''}>
+        ${generateMonthOptions(month)}
+      </select>
+      <select class="${group}-day" aria-label="${label} day (optional)" ${disabled || !year || !month ? 'disabled' : ''}>
+        ${historyDayOptions(year, month, day)}
+      </select>
+      <select class="${group}-year" aria-label="${label} year" ${disabled ? 'disabled' : ''}>
+        ${generateYearOptions(year)}
+      </select>
+    </div>`;
+}
+
+function bindHistoryDate(card, group, update) {
+  const [month, day, year] = card.querySelectorAll(`[data-history-date="${group}"] select`);
+  const setDisabled = disabled => {
+    month.disabled = year.disabled = disabled;
+    day.disabled = disabled || !month.value || !year.value;
+  };
+  for (const control of [month, year, day]) {
+    control.addEventListener('change', () => {
+      const prefix = buildYearMonth(year.value, month.value);
+      if (control !== day) day.innerHTML = historyDayOptions(year.value, month.value, day.value);
+      setDisabled(month.disabled);
+      update(day.value ? `${prefix}-${day.value}` : prefix);
+    });
+  }
+  return setDisabled;
+}
+
 function formatMonthYear(val) {
   if (!val) return '';
   const { year, month } = parseYearMonth(val);
@@ -333,9 +379,6 @@ function renderWorkExperiencesList() {
       item.current ? 'Present' : formatMonthYear(item.endDate),
     ].filter(Boolean).join(' – ');
 
-    const { year: startY, month: startM } = parseYearMonth(item.startDate);
-    const { year: endY, month: endM } = parseYearMonth(item.endDate);
-
     card.innerHTML = `
       <div class="card-header" role="button" tabindex="0">
         <div class="card-title-group">
@@ -372,15 +415,8 @@ function renderWorkExperiencesList() {
           </div>
           <div class="group">
             <label>Start date</label>
-            <div class="date-picker-row">
-              <select class="work-start-month" aria-label="Start month">
-                ${generateMonthOptions(startM)}
-              </select>
-              <select class="work-start-year" aria-label="Start year">
-                ${generateYearOptions(startY)}
-              </select>
-            </div>
-            <span class="field-guide">Month and year you began this role.</span>
+            ${historyDatePicker('work', 'start', item.startDate)}
+            <span class="field-guide">Day is optional.</span>
           </div>
           <div class="group">
             <div class="label-with-action">
@@ -390,15 +426,8 @@ function renderWorkExperiencesList() {
                 <span>I currently work here</span>
               </label>
             </div>
-            <div class="date-picker-row">
-              <select class="work-end-month" aria-label="End month" ${item.current ? 'disabled' : ''}>
-                ${generateMonthOptions(endM)}
-              </select>
-              <select class="work-end-year" aria-label="End year" ${item.current ? 'disabled' : ''}>
-                ${generateYearOptions(endY)}
-              </select>
-            </div>
-            <span class="field-guide work-end-guide">${item.current ? 'Currently active role' : 'Month and year you finished this role.'}</span>
+            ${historyDatePicker('work', 'end', item.endDate, item.current)}
+            <span class="field-guide work-end-guide">${item.current ? 'Currently active role' : 'Day is optional.'}</span>
           </div>
         </div>
         <div class="group">
@@ -470,10 +499,6 @@ function renderWorkExperiencesList() {
     companyInput.addEventListener('input', () => { item.company = companyInput.value; updateWorkTitle(); });
     card.querySelector('.work-location').addEventListener('input', (e) => { item.location = e.target.value; });
 
-    const startMonthSelect = card.querySelector('.work-start-month');
-    const startYearSelect = card.querySelector('.work-start-year');
-    const endMonthSelect = card.querySelector('.work-end-month');
-    const endYearSelect = card.querySelector('.work-end-year');
     const currentToggle = card.querySelector('.work-current-toggle');
     const endGuide = card.querySelector('.work-end-guide');
 
@@ -485,26 +510,20 @@ function renderWorkExperiencesList() {
       card.querySelector('.card-summary-date').textContent = dates || 'Dates not set';
     }
 
-    function onStartChange() {
-      item.startDate = buildYearMonth(startYearSelect.value, startMonthSelect.value);
+    bindHistoryDate(card, 'work-start', date => {
+      item.startDate = date;
       updateWorkDates();
-    }
-    startMonthSelect.addEventListener('change', onStartChange);
-    startYearSelect.addEventListener('change', onStartChange);
-
-    function onEndChange() {
-      item.endDate = buildYearMonth(endYearSelect.value, endMonthSelect.value);
+    });
+    const setEndDisabled = bindHistoryDate(card, 'work-end', date => {
+      item.endDate = date;
       updateWorkDates();
-    }
-    endMonthSelect.addEventListener('change', onEndChange);
-    endYearSelect.addEventListener('change', onEndChange);
+    });
 
     currentToggle.addEventListener('change', () => {
       item.current = currentToggle.checked;
-      endMonthSelect.disabled = item.current;
-      endYearSelect.disabled = item.current;
+      setEndDisabled(item.current);
       if (endGuide) {
-        endGuide.textContent = item.current ? 'Currently active role' : 'Month and year you finished this role.';
+        endGuide.textContent = item.current ? 'Currently active role' : 'Day is optional.';
       }
       updateWorkDates();
     });
@@ -539,9 +558,6 @@ function renderEducationList() {
       formatMonthYear(item.startDate),
       item.current ? 'Present (Expected)' : formatMonthYear(item.endDate),
     ].filter(Boolean).join(' – ');
-
-    const { year: startY, month: startM } = parseYearMonth(item.startDate);
-    const { year: endY, month: endM } = parseYearMonth(item.endDate);
 
     card.innerHTML = `
       <div class="card-header" role="button" tabindex="0">
@@ -584,15 +600,8 @@ function renderEducationList() {
           </div>
           <div class="group">
             <label>Start date</label>
-            <div class="date-picker-row">
-              <select class="edu-start-month" aria-label="Start month">
-                ${generateMonthOptions(startM)}
-              </select>
-              <select class="edu-start-year" aria-label="Start year">
-                ${generateYearOptions(startY)}
-              </select>
-            </div>
-            <span class="field-guide">Month and year you started.</span>
+            ${historyDatePicker('edu', 'start', item.startDate)}
+            <span class="field-guide">Day is optional.</span>
           </div>
           <div class="group">
             <div class="label-with-action">
@@ -602,15 +611,8 @@ function renderEducationList() {
                 <span>Currently enrolled</span>
               </label>
             </div>
-            <div class="date-picker-row">
-              <select class="edu-end-month" aria-label="End month" ${item.current ? 'disabled' : ''}>
-                ${generateMonthOptions(endM)}
-              </select>
-              <select class="edu-end-year" aria-label="End year" ${item.current ? 'disabled' : ''}>
-                ${generateYearOptions(endY)}
-              </select>
-            </div>
-            <span class="field-guide edu-end-guide">${item.current ? 'Currently enrolled (expected completion)' : 'Month and year completed.'}</span>
+            ${historyDatePicker('edu', 'end', item.endDate, item.current)}
+            <span class="field-guide edu-end-guide">${item.current ? 'Currently enrolled (expected completion)' : 'Day is optional.'}</span>
           </div>
         </div>
         <div class="group">
@@ -682,10 +684,6 @@ function renderEducationList() {
     card.querySelector('.edu-field').addEventListener('input', (e) => { item.fieldOfStudy = e.target.value; updateEduTitle(); });
     card.querySelector('.edu-gpa').addEventListener('input', (e) => { item.gpa = e.target.value; });
 
-    const startMonthSelect = card.querySelector('.edu-start-month');
-    const startYearSelect = card.querySelector('.edu-start-year');
-    const endMonthSelect = card.querySelector('.edu-end-month');
-    const endYearSelect = card.querySelector('.edu-end-year');
     const currentToggle = card.querySelector('.edu-current-toggle');
     const endGuide = card.querySelector('.edu-end-guide');
 
@@ -697,26 +695,20 @@ function renderEducationList() {
       card.querySelector('.card-summary-date').textContent = dates || 'Dates not set';
     }
 
-    function onStartChange() {
-      item.startDate = buildYearMonth(startYearSelect.value, startMonthSelect.value);
+    bindHistoryDate(card, 'edu-start', date => {
+      item.startDate = date;
       updateEduDates();
-    }
-    startMonthSelect.addEventListener('change', onStartChange);
-    startYearSelect.addEventListener('change', onStartChange);
-
-    function onEndChange() {
-      item.endDate = buildYearMonth(endYearSelect.value, endMonthSelect.value);
+    });
+    const setEndDisabled = bindHistoryDate(card, 'edu-end', date => {
+      item.endDate = date;
       updateEduDates();
-    }
-    endMonthSelect.addEventListener('change', onEndChange);
-    endYearSelect.addEventListener('change', onEndChange);
+    });
 
     currentToggle.addEventListener('change', () => {
       item.current = currentToggle.checked;
-      endMonthSelect.disabled = item.current;
-      endYearSelect.disabled = item.current;
+      setEndDisabled(item.current);
       if (endGuide) {
-        endGuide.textContent = item.current ? 'Currently enrolled (expected completion)' : 'Month and year completed.';
+        endGuide.textContent = item.current ? 'Currently enrolled (expected completion)' : 'Day is optional.';
       }
       updateEduDates();
     });

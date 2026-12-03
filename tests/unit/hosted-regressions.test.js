@@ -5,6 +5,7 @@ import { adapterById as adapter } from '../../src/core/adapters/index.js';
 import { inspectSubmit } from '../../src/core/navigation.js';
 import { captureJob, isJobPage } from '../../src/core/jobs.js';
 import { verifyField } from '../../src/core/fields/verify.js';
+import { fillField } from '../../src/core/fields/fillers.js';
 
 function page(url, html) {
   const dom = new JSDOM(html, { url, pretendToBeVisual: true });
@@ -52,6 +53,28 @@ test('Workable verifies the committed date and rejects invalid dates or stale at
   assert.equal((await verifyField(field, '2027-02-29')).verified, false);
   input.value = '';
   assert.equal((await verifyField(field, '02/29/2028')).verified, false);
+});
+
+test('Breezy verifies only valid full dates that remain in the native date control', async () => {
+  const doc = page('https://sample.breezy.hr/p/example/apply', `
+    <form ng-controller="FormWithQuestionnaireCtrl"><ul>
+      <li ng-repeat="candidatePosition in candidate.work_history">
+        <span class="date-label">Start date</span>
+        <input type="date" ng-model="candidatePosition.date_start" placeholder="Company" value="2024-03">
+      </li>
+    </ul></form>`);
+  const element = doc.querySelector('input');
+  const field = { element, type: 'text', ...adapter('breezy').fieldMetadata(element) };
+  assert.equal(element.value, '');
+  assert.equal((await verifyField(field, '2024-03')).verified, false);
+  assert.equal(field.label, 'Start date');
+  assert.equal(await fillField(field, '3/15/2024'), true);
+  assert.equal(element.value, '2024-03-15');
+  assert.equal((await verifyField(field, '2024-03-15')).verified, true);
+  assert.equal(await fillField(field, '2024-03'), false);
+  assert.equal(element.value, '2024-03-15');
+  element.value = '';
+  assert.equal((await verifyField(field, '2024-03-15')).verified, false);
 });
 
 test('hosted posting context uses the posting URL, not the application questionnaire', async t => {

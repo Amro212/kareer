@@ -12,6 +12,20 @@ for (const group of form.querySelectorAll('fieldset[role="radiogroup"]')) {
       choice.setAttribute('aria-checked', String(choice.querySelector('input').checked));
     }
   });
+  if (group.matches('[data-ui^="QA_"]')) {
+    group.addEventListener('click', event => {
+      const input = event.target.closest('input[type="radio"]');
+      if (!input) return;
+      // These Workable buttons can commit the accessible choice while the
+      // hidden native input remains unchecked.
+      event.preventDefault();
+      setTimeout(() => {
+        for (const choice of group.querySelectorAll('[data-ui="option"][role="radio"]')) {
+          choice.setAttribute('aria-checked', String(choice.contains(input)));
+        }
+      }, 30);
+    });
+  }
 }
 
 for (const template of document.querySelectorAll('template[data-workable-listbox]')) {

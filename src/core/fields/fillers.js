@@ -1,5 +1,5 @@
 import { FIELD_TYPES } from '../constants.js';
-import { extractOptionLabel, extractLabel, choiceValue } from './labels.js';
+import { extractOptionLabel, extractLabel, choiceValue, isRadioChecked } from './labels.js';
 import { isResidenceLabel } from '../location.js';
 import { logger } from '../debug.js';
 import { isLeverLocation, isPlacesLocation, recordLocationActivation } from './combobox.js';
@@ -7,7 +7,7 @@ import { optionKey, findExactOption, optionData, resolveComboboxParts, readCombo
 import { platform } from '../platform.js';
 import { detectAdapter } from '../adapters/index.js';
 import { fillCheckboxQuestion } from '../adapters/application-fields.js';
-import { formatMonthDayYear } from './dates.js';
+import { formatIsoDate, formatMonthDayYear } from './dates.js';
 
 function setNativeInputValue(element, value) {
   try {
@@ -115,6 +115,18 @@ function fillWorkableDate(element, value) {
     element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
     element.blur();
   }
+}
+
+function fillNativeDate(element, value) {
+  const date = formatIsoDate(value);
+  if (!date || element.disabled || element.readOnly) return false;
+  const { Event } = element.ownerDocument.defaultView;
+  element.focus();
+  setNativeInputValue(element, date);
+  element.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  element.dispatchEvent(new Event('change', { bubbles: true }));
+  element.blur();
+  return element.value === date && element.validity.valid;
 }
 
 export function fillTextarea(element, value) {
@@ -265,9 +277,13 @@ export function fillRadioGroup(elements, targetValue) {
   }
 
   if (matchedRadio) {
-    if (detectAdapter().id === 'workable') {
-      if (!matchedRadio.checked) matchedRadio.click();
-      return matchedRadio.checked;
+    const adapter = detectAdapter();
+    if (adapter.id === 'workable') {
+      if (matchedRadio.disabled) return false;
+      if (!isRadioChecked(matchedRadio, adapter)) matchedRadio.click();
+      // The framework can commit after click() returns. Verification reads the
+      // settled group before recording success.
+      return true;
     }
     try {
       matchedRadio.focus();
@@ -432,6 +448,7 @@ export async function fillFileInput(element, selectedDocument) {
 export async function fillField(field, targetValue) {
   if (!field || !field.element) return false;
   if (field.ats?.adapter === 'workable' && field.ats.dateFormat === 'MM/DD/YYYY') return fillWorkableDate(field.element, targetValue);
+  if (field.ats?.adapter === 'breezy' && field.element.type === 'date') return fillNativeDate(field.element, targetValue);
   if (field.widget === 'workday-choice') return detectAdapter().fillChoice(field, targetValue, { checkbox: fillCheckbox }) === true;
   if (field.widget === 'ats-choice') return fillCheckboxQuestion(field, targetValue, {checkbox:fillCheckbox});
   if (['select', 'radio'].includes(field.type)) {

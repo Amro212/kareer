@@ -9,3 +9,10 @@ export function formatMonthDayYear(value) {
   const date = new Date(`${year}-${month}-${day}T00:00:00Z`);
   return year !== '0000' && date.getUTCDate() === Number(day) ? `${month}/${day}/${year}` : '';
 }
+
+export function formatIsoDate(value) {
+  const fullDate = formatMonthDayYear(value);
+  if (!fullDate) return '';
+  const [month, day, year] = fullDate.split('/');
+  return `${year}-${month}-${day}`;
+}

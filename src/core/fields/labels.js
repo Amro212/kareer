@@ -292,6 +292,10 @@ export function choiceValue(element, elements) {
     ? value : extractOptionLabel(element);
 }
 
+export function isRadioChecked(element, adapter = detectAdapter()) {
+  return adapter.radioChecked?.(element) ?? element.checked;
+}
+
 function describedByText(node) {
   if (!node || node.matches('.select__placeholder, [id$="-placeholder" i]')) return '';
   const text = cleanText(node.textContent);

@@ -149,7 +149,11 @@ test('Workable scans and autofills the captured Saalex application', async ({ kr
     expectedSalary: '85000', salaryCurrency: 'USD', salaryPeriod: 'Annual',
     startDate: '2027-01-15',
     workEligibilities: [{ country: 'United States', workAuthorization: 'Yes' }],
-    savedAnswers: { 'Type of Employment Desired': 'Full-Time' },
+    savedAnswers: {
+      'Type of Employment Desired': 'Full-Time',
+      'Do you have a minimum of 5 years of experience in electronics testing, troubleshooting, repair, maintenance, or related technical support functions?': 'no',
+      'Do you have the ability to read and interpret technical drawings, schematics, wiring diagrams, and technical documentation?': 'yes',
+    },
   }, settings: { autoSubmit: false } });
 
   kr.openrouter.handler = request => {
@@ -182,7 +186,9 @@ test('Workable scans and autofills the captured Saalex application', async ({ kr
   await expect(page.locator('[data-ui="CA_31134"] label:has([aria-checked="true"])')).toContainText('No');
   await expect(page.locator('[data-ui="CA_31138"] label:has([aria-checked="true"])')).toContainText('Full-Time');
   await expect(page.locator('[data-ui="CA_31170"] input:checked')).toHaveCount(1);
-  await expect(page.locator('input[name="QA_12663010"][value="false"]')).toBeChecked();
+  await expect(page.locator('[data-ui="QA_12663010"] [aria-checked="true"]')).toContainText('NO');
+  await expect(page.locator('[data-ui="QA_12663008"] [aria-checked="true"]')).toContainText('NO');
+  await expect(page.locator('[data-ui="QA_12663009"] [aria-checked="true"]')).toContainText('YES');
   await expect(page.locator('#CA_49608')).toHaveValue('123 Example Street');
   await expect(page.locator('#CA_31139')).toHaveValue('85000 USD Annual');
   await expect(page.locator('#input_CA_49611_input')).toHaveValue('CA');
@@ -195,6 +201,12 @@ test('Workable scans and autofills the captured Saalex application', async ({ kr
   await expect(page.locator('#CA_31142')).toHaveValue(/^[\s\S]{1,127}$/);
   await expect(page.locator('#CA_31142')).not.toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('#CA_31316')).toHaveValue('');
+  const tracked = id => page.locator('.kr-review-item').filter({ has: page.locator(`[data-field-id="${id}"]`) });
+  await expect(tracked('QA_12663008')).toContainText('VERIFIED');
+  await expect(tracked('QA_12663009')).toContainText('VERIFIED');
+  await expect(tracked('QA_12663008').locator('.kr-review-value')).toHaveText('NO');
+  await expect(tracked('QA_12663009').locator('.kr-review-value')).toHaveText('YES');
+  await expect(tracked('CA_31316')).toContainText('NEEDS INPUT');
   await expect(page.locator('[data-input-type="select"] input[aria-expanded="true"]')).toHaveCount(0);
   await expect(page.locator('form[data-ui="application-form"]')).not.toHaveAttribute('data-submitted', 'true');
 
@@ -204,6 +216,10 @@ test('Workable scans and autofills the captured Saalex application', async ({ kr
   expect(fields.find(field => field.fieldId === 'input_CA_42078_input').required).toBe(true);
   expect(fields.find(field => field.fieldId === 'input_CA_42079_input').required).toBe(true);
   expect(fields.find(field => field.fieldId === 'CA_31142').constraints.maxLength).toBe(127);
+  expect(fields.find(field => field.fieldId === 'CA_31316').required).toBe(true);
+  await page.locator('#CA_31316').fill('Pat Example, Team Lead');
+  await expect(tracked('CA_31316')).toContainText('VERIFIED');
+  await expect(tracked('CA_31316')).toContainText('MANUAL');
 });
 
 test('Workable settles a parsed form, saves dated rows and fills the separate availability date', async ({ kr }) => {
@@ -235,6 +251,73 @@ test('Workable settles a parsed form, saves dated rows and fills the separate av
   await expect(page.locator('#missing')).toHaveValue('');
   await expect(page.locator('#kr-main-panel')).toContainText('AI is unavailable');
   await expect(page.locator('body')).not.toHaveAttribute('data-submitted', 'true');
+});
+
+test('Breezy waits for parsed rows, completes their dates and adds only missing records', async ({ kr }) => {
+  await kr.seed({ profile: {
+    ...profile,
+    workExperiences: [
+      { id: 'work-1', company: 'Fixture Labs', title: 'Technician', startDate: '2020-06-15', endDate: '2022-04-30' },
+      { id: 'work-2', company: 'Another Company', title: 'Developer', startDate: '2022-06-01', current: true },
+    ],
+    education: [{ id: 'edu-1', institution: 'Fixture University', degree: 'B.Sc.', startDate: '2016-09-05', endDate: '2020-05-15' }],
+  }, apiKey: '', settings: { autoSubmit: false }, resume: {
+    name: 'fixture.pdf', type: 'application/pdf', contents: '%PDF-1.4 fictional resume',
+  } });
+  const page = await kr.context.newPage();
+  const url = 'https://fixture.breezy.hr/p/example/apply';
+  const body = readFileSync(new URL('../../fixtures/breezy-application-history-captured.html', import.meta.url), 'utf8');
+  await page.route(url, route => route.fulfill({ contentType: 'text/html', body }));
+  await page.goto(url);
+  await page.evaluate(() => {
+    const work = document.querySelector('li[ng-repeat*="candidatePosition"]');
+    const school = document.querySelector('li[ng-repeat*="candidateSchool"]');
+    const capture = [work, school].map(row => [row.cloneNode(true), row.parentElement]);
+    work.remove();
+    school.remove();
+    const append = (index, values = {}) => {
+      const [template, list] = capture[index];
+      const row = template.cloneNode(true);
+      for (const input of row.querySelectorAll('[ng-model]')) {
+        const key = input.getAttribute('ng-model').split('.').at(-1);
+        if (Object.hasOwn(values, key)) input.value = values[key];
+        if (input.type === 'date') input.addEventListener('change', () => { input.dataset.committed = input.value; });
+      }
+      list.append(row);
+      return row;
+    };
+    const upload = document.querySelector('a[ng-disabled="uploadingResume"]');
+    document.querySelector('input[name="cResume"]').addEventListener('change', () => {
+      upload.setAttribute('disabled', '');
+      setTimeout(() => {
+        append(0, { company_name: 'Fixture Labs', title: 'Technician', date_start: '2020-06-15' }).dataset.parsed = 'true';
+        append(0, { company_name: 'Another Company', title: 'Intern' }).dataset.parsed = 'true';
+        append(1, { school_name: 'Fixture University' }).dataset.parsed = 'true';
+        upload.removeAttribute('disabled');
+      }, 3700);
+    });
+    for (const [index, method] of ['addPosition', 'addEducation'].entries()) {
+      document.querySelector(`a[ng-click*="${method}"]`).addEventListener('click', () => {
+        if (upload.hasAttribute('disabled')) document.body.dataset.addedDuringParse = 'true';
+        append(index);
+      });
+    }
+  });
+  await page.locator('#kr-autofill-btn').click();
+
+  const jobs = page.locator('li[ng-repeat*="candidatePosition"]');
+  const schools = page.locator('li[ng-repeat*="candidateSchool"]');
+  await expect(jobs.nth(0).locator('[ng-model$=".date_end"]')).toHaveValue('2022-04-30');
+  await expect(jobs.nth(0).locator('[ng-model$=".date_end"]')).toHaveAttribute('data-committed', '2022-04-30');
+  await expect(jobs.nth(1).locator('[ng-model$=".title"]')).toHaveValue('Intern');
+  await expect(jobs.nth(2).locator('[ng-model$=".date_start"]')).toHaveValue('2022-06-01');
+  await expect(jobs.nth(2).locator('[ng-model$=".date_end"]')).toHaveValue('');
+  await expect(schools.nth(0).locator('[ng-model$=".date_start"]')).toHaveValue('2016-09-05');
+  await expect(schools.nth(0).locator('[ng-model$=".date_end"]')).toHaveAttribute('data-committed', '2020-05-15');
+  await expect(schools.nth(0).locator('[ng-model$=".summary"]')).toHaveValue('B.Sc.');
+  await expect(page.locator('body')).not.toHaveAttribute('data-added-during-parse', 'true');
+  await expect(jobs).toHaveCount(3);
+  await expect(schools).toHaveCount(1);
 });
 
 for (const vendor of [
