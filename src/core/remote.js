@@ -121,7 +121,7 @@ export async function applyRemoteAnswers(answers, onProgress) {
     if (!ok(result)) {
       logger.warn(`Frame ${frameId} fill failed: ${result?.error || 'no response'}`);
       for (const answer of frameAnswers) {
-        results.push({ fieldId: remoteFieldId(frameId, answer.fieldId), status: 'failed', error: result?.error || 'Frame did not respond' });
+        results.push({ fieldId: remoteFieldId(frameId, answer.fieldId), status: 'failed', creditUnknown: true, error: result?.error || 'Frame did not respond' });
       }
       continue;
     }

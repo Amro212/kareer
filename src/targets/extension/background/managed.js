@@ -137,7 +137,7 @@ export async function managedRequest(options, signal) {
     throw new Error('Kareer AI is temporarily unavailable.');
   }
   const reader = response.body.getReader(), decoder = new TextDecoder();
-  let pending = '', result, credits, terminalError, size = 0;
+  let pending = '', result, credits, refundUntil, terminalError, size = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -156,16 +156,78 @@ export async function managedRequest(options, signal) {
           terminalError = new Error(`${reason} ${released ? 'No credits were charged.' : 'Kareer could not confirm whether credits were used. Refresh usage before retrying.'}`);
           throw terminalError;
         }
-        if (event.type === 'result' && typeof event.content === 'string') { result = event.content; credits = event.credits; }
+        if (event.type === 'result' && typeof event.content === 'string') {
+          result = event.content;
+          credits = event.credits;
+          if (event.id === body.id && Number.isSafeInteger(event.refundUntil)) refundUntil = event.refundUntil;
+        }
       }
       if (done) break;
     }
     if (result === undefined) throw new Error(UNCERTAIN);
     // Settlement already checked the wallet. Avoid re-verifying payments after every AI call.
     if (credits) await saveStatus({ ...credits, state: credits.total > 0 ? 'ready' : 'outOfCredits' }).catch(() => {});
-    return { status: 200, responseText: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: result } }] }), responseHeaders: '' };
+    return { status: 200, responseText: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: result } }] }),
+      responseHeaders: '', ...(refundUntil ? { creditReceipt: { id: body.id, refundUntil } } : {}) };
   } catch (error) {
     if (error === terminalError) throw error;
     throw new Error(UNCERTAIN);
   } finally { await reader.cancel().catch(() => {}); }
 }
+
+const refundsKey = 'kr:ai-refunds';
+const refundAlarm = 'kareer-ai-refunds';
+
+async function submitRefund(id, credential) {
+  let response;
+  try {
+    response = await call('/v1/ai/outcome', { body: { id, outcome: 'failed' }, credential, signal: AbortSignal.timeout(8000) });
+    if (response.status === 429 || response.status >= 500) return {};
+    const result = response.ok ? await json(response) : {};
+    const credits = result.credits ? await saveStatus({ ...result.credits, state: result.credits.total > 0 ? 'ready' : 'outOfCredits' }) : undefined;
+    return { finished: result.refunded === true || !response.ok, credits };
+  } catch { return {}; }
+}
+
+export async function queueAiRefund({ id, refundUntil } = {}) {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || !Number.isSafeInteger(refundUntil) || refundUntil <= Date.now()) return {};
+  const { licenseKey } = await readSecrets();
+  if (!licenseKey) return {};
+  // Save the report before posting it so an interrupted background worker can retry.
+  await updateStoredRecord(refundsKey, previous => ({ ...previous, [id]: refundUntil }));
+  if (api.alarms && !await api.alarms.get(refundAlarm)) await api.alarms.create(refundAlarm, { periodInMinutes: 1 });
+  const result = await submitRefund(id, licenseKey);
+  if (result.finished) await removeRefunds([id]);
+  return { credits: result.credits };
+}
+
+function removeRefunds(ids) {
+  return updateStoredRecord(refundsKey, previous => {
+    const next = { ...previous };
+    for (const id of ids) delete next[id];
+    return next;
+  });
+}
+
+api.alarms?.onAlarm.addListener(async ({ name }) => {
+  if (name !== refundAlarm) return;
+  const pending = (await api.storage.local.get(refundsKey))[refundsKey] || {};
+  const { licenseKey } = await readSecrets();
+  const finished = [];
+  for (const [id, deadline] of Object.entries(pending)) {
+    if (deadline <= Date.now() || licenseKey && (await submitRefund(id, licenseKey)).finished) finished.push(id);
+  }
+  const next = await removeRefunds(finished);
+  if (!Object.keys(next).length) {
+    await api.alarms.clear(refundAlarm);
+    // Reports queued concurrently may have seen the old alarm before it was cleared.
+    if (Object.keys((await api.storage.local.get(refundsKey))[refundsKey] || {}).length) {
+      await api.alarms.create(refundAlarm, { periodInMinutes: 1 });
+    }
+  }
+});
+api.runtime.onStartup?.addListener(async () => {
+  if (api.alarms && Object.keys((await api.storage.local.get(refundsKey))[refundsKey] || {}).length) {
+    await api.alarms.create(refundAlarm, { periodInMinutes: 1 });
+  }
+});

@@ -11,6 +11,7 @@ import { fillField } from './fields/fillers.js';
 import { uploadResumeAndWait, isResumeField } from './resume.js';
 import { verifyField } from './fields/verify.js';
 import { generateAutofillAnswers } from './ai.js';
+import { fieldValidationValues, formCreditBatch, refundRejectedFields } from './form-credits.js';
 import { resolveComboboxSearchAnswers, resolveDiscoveredAnswers } from './autofill.js';
 import { platform } from './platform.js';
 import { snapshotMaterials, applyGeneratedMaterials, materialKind } from './materials.js';
@@ -112,6 +113,8 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
   function completeStep() {
     session.currentUrl = window.location.href;
     const step = session.steps[session.currentStep];
+    if (step?.creditRecords) delete step.creditRecords;
+    if (session.quickFillCredits) delete session.quickFillCredits;
     if (step && !step.completed) {
       step.completed = true;
       session.completedSteps++;
@@ -302,6 +305,23 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     return true;
   }
 
+  async function applyCreditRejections(step, errors) {
+    if (!step?.creditRecords?.length || !errors.some(error => error.fieldId)) return;
+    step.creditRecords = await refundRejectedFields(step.creditRecords, errors);
+    saveSession(session);
+  }
+
+  async function collectSubmissionRejections(step, fields, errors) {
+    const localErrors = fieldValidationValues(errors, fields);
+    if (step?.observation && comparePages(step.observation, observePage(scanPageFields())) === 'same') {
+      await applyCreditRejections(step, localErrors);
+    }
+    const quickFill = session.quickFillCredits;
+    if (quickFill?.url === window.location.href && comparePages(quickFill.observation, observePage(scanPageFields())) === 'same') {
+      await applyCreditRejections(quickFill, localErrors);
+    }
+  }
+
   async function submissionProblem() {
     const remoteErrors = await collectRemoteValidation(results.keys());
     const fields = scanFormFields();
@@ -314,6 +334,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     if (submit.reason) return submit.reason;
     if (continueControl && continueControl !== submit.control && !isDisabled(continueControl)) return 'Continue the application before submitting.';
     const errors = [...validation(fields), ...remoteErrors];
+    await collectSubmissionRejections(session.steps[session.currentStep], fields, errors);
     if (errors.length) return errors.map(error => {
       const label = error.label || fields.find(field => field.id === error.fieldId)?.label;
       return `${label ? `${label}: ` : ''}${error.message}`;
@@ -366,10 +387,15 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       }
       await delay(Math.min(100, Math.max(1, deadline - Date.now())));
     } while (Date.now() < deadline);
+    const fields = scanFormFields();
+    const remoteErrors = await collectRemoteValidation(results.keys()).catch(() => []);
+    if (token !== generation) return true;
+    await collectSubmissionRejections(step, fields, [...inspectValidation(fields), ...remoteErrors]);
+    if (token !== generation) return true;
     status('paused', 'Submit did not reach a confirmation page. Check the result, then continue manually.');
     return true;
   }
-  async function applyAnswers(fields, answers, token, signature) {
+  async function applyAnswers(fields, answers, token, signature, credits) {
     const byId = new Map(answers.map(a => [a.fieldId, a]));
     for (const original of fields) {
       if (!checkPage(signature, token, 'before field action', original.id)) return false;
@@ -404,8 +430,12 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       if (!field) continue; // A conditional question can disappear on this step.
       if (field.type === 'file') continue;
       if (!getSettings().overwriteExisting && !empty(field)
-        && JSON.stringify(field.currentValue ?? '') !== JSON.stringify(original.currentValue ?? '')) continue;
+        && JSON.stringify(field.currentValue ?? '') !== JSON.stringify(original.currentValue ?? '')) {
+        credits?.unknown(entry);
+        continue;
+      }
       field.options = original.options;
+      const before = field.currentValue;
       const unchangedChoices = field.widget === 'ats-choice' && (await verifyField(field, entry.value)).verified;
       if (!unchangedChoices) field.element.scrollIntoView?.({ block: 'center', behavior: 'instant' });
       logger.info(`Field action [${entry.source === 'ai' ? 'AI' : entry.source === 'saved' ? 'Saved' : 'Profile'}]: id=${field.id}, label="${field.label}"`);
@@ -430,30 +460,47 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         error: valid ? '' : 'Value rejected or failed verification.',
       });
 
-      if (valid) rememberAnswer(session, field, entry);
+      if (valid) {
+        credits?.verified(entry, verified.actualValue ?? entry.value, before);
+        rememberAnswer(session, field, entry);
+      }
       saveSession(session);
       emit();
     }
     return true;
   }
-  async function request(fields, context, token, signature) {
+  async function request(fields, context, token, signature, credits) {
     if (!guard(token)) return [];
     if (session?.job?.pendingHydration) await session.job.pendingHydration;
     await harvestComboboxOptions(fields);
     if (!await settleFields(signature, token, 'option harvesting')) return [];
     let failure;
     const onAiFailure = error => { failure = error; };
-    let response = await answer(normalizeFieldsForAI(fields), { jobContext: session.job, ...context, onAiFailure });
+    const onCreditReceipt = credits?.register;
+    let response = await answer(normalizeFieldsForAI(fields), { jobContext: session.job, ...context, onAiFailure, onCreditReceipt });
     if (!await settleFields(signature, token, 'AI response')) return [];
-    if (!failure && response.answers.some(a => a.searchQuery)) response = await resolveComboboxSearchAnswers(fields, response, {jobContext:session.job,isCurrent:()=>guard(token),onAiFailure});
+    if (!failure && response.answers.some(a => a.searchQuery)) response = await resolveComboboxSearchAnswers(fields, response, {jobContext:session.job,isCurrent:()=>guard(token),onAiFailure,onCreditReceipt});
     if (!await settleFields(signature, token, 'option search')) return [];
     if (failure) {
-      if (await applyAnswers(fields, response.answers, token, signature)) throw failure;
+      if (await applyAnswers(fields, response.answers, token, signature, credits)) {
+        if (credits) await finishCredits(session.steps[session.currentStep], credits);
+        throw failure;
+      }
       return [];
     }
     return response.answers;
   }
+  async function finishCredits(step, credits) {
+    const records = await credits.finish(step.creditRecords);
+    if (records.length || step.creditRecords) {
+      step.creditRecords = records;
+      saveSession(session);
+    }
+  }
+
   async function repair(errors, step, token, signature) {
+    await applyCreditRejections(step, fieldValidationValues(errors, scanFormFields()));
+    if (!guard(token)) return false;
     const blocked=errors.every(error=>{
       const field=scanFormFields().find(field=>field.id===error.fieldId);
       return field?.type==='file' || answer === generateAutofillAnswers && !hasAi() && field?.ats?.canonicalKey && step.answers[field.id]?.value==='';
@@ -469,19 +516,20 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     if (!targets.length) { status('paused', 'Validation needs manual input: ' + errors.map(e => e.message).join(' ').slice(0, 250)); return false; }
     const previous = targets.map(f => ({ fieldId: f.id, ...(step.answers[f.id] || recallAnswer(session, f) || {}) })).filter(a => a.value != null);
     if (!await applyAnswers(targets, previous, token, signature)) return false;
-    let remaining = validation();
+    const remaining = validation();
+    const credits = formCreditBatch();
     if (remaining.some(e => e.fieldId)) {
       const rejected = scanFormFields().filter(f => remaining.some(e => e.fieldId === f.id));
-      const repaired = await request(rejected, { repairErrors: remaining, allowSearch: false }, token, signature);
+      const repaired = await request(rejected, { repairErrors: remaining, allowSearch: false }, token, signature, credits);
       for (const entry of repaired) step.answers[entry.fieldId] = entry;
-      if (!await applyAnswers(rejected, repaired, token, signature)) return false;
-      remaining = validation();
+      if (!await applyAnswers(rejected, repaired, token, signature, credits)) return false;
     } else if (errors.some(e => e.kind === 'semantic')) {
       // A server error can disappear on input even though the old semantic answer is still rejected.
-      const repaired = await request(targets, { repairErrors: errors, allowSearch: false }, token, signature);
+      const repaired = await request(targets, { repairErrors: errors, allowSearch: false }, token, signature, credits);
       for (const entry of repaired) step.answers[entry.fieldId] = entry;
-      if (!await applyAnswers(targets, repaired, token, signature)) return false;
+      if (!await applyAnswers(targets, repaired, token, signature, credits)) return false;
     }
+    await finishCredits(step, credits);
     return guard(token);
   }
 
@@ -526,7 +574,14 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         results.clear();
         if (!session.history.some(entry=>entry.signature===signature)) session.history.push({url:state.url,signature,at:new Date().toISOString()});
       }
+      const rejectEmbedded = errors => applyCreditRejections(step, errors.map(error => ({
+        ...error, fieldId: error.fieldId && remoteFieldId(state.frameId, error.fieldId),
+      })));
+      await rejectEmbedded(state.errors);
+      if (!current()) return true;
       if (!manualSubmit) {
+        const credits = formCreditBatch();
+        const onCreditReceipt = credits.register;
         const materialRevision = JSON.stringify(Object.values(runMaterials).map(record => record.revision));
         if (step.materialRevision !== materialRevision) { step.uploaded = false; step.materialRevision = materialRevision; }
         if (platform.capabilities.fileUpload && !step.uploaded) {
@@ -557,7 +612,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
           } else if (step.primary && step.lateRequests++ >= 2) throw new Error('Embedded dynamic field limit reached. Review manually.');
           status('running',`Resolving ${missing.length} embedded fields.`);
           for (const field of missing) step.questions[key(field)]=questionIdentity(field);
-          const response=await answer(missing,{jobContext:session.job,onAiFailure,...(retry?{repairErrors:state.errors,allowSearch:false}:{})});
+          const response=await answer(missing,{jobContext:session.job,onAiFailure,onCreditReceipt,...(retry?{repairErrors:state.errors,allowSearch:false}:{})});
           if (!current()) return true;
           await refresh();
           for (const entry of response.answers) step.answers[entry.fieldId]=entry;
@@ -567,7 +622,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
             if (!current()) return true;
             await refresh();
             if (!current()) return true;
-            const resolved = await resolveDiscoveredAnswers((discovered.fields || []).map(field=>({...field,fieldId:remoteFieldId(state.frameId,field.fieldId)})), response.answers, {jobContext:session.job,isCurrent:current,onAiFailure});
+            const resolved = await resolveDiscoveredAnswers((discovered.fields || []).map(field=>({...field,fieldId:remoteFieldId(state.frameId,field.fieldId)})), response.answers, {jobContext:session.job,isCurrent:current,onAiFailure,onCreditReceipt});
             if (!current()) return true;
             await refresh();
             if (!current()) return true;
@@ -580,8 +635,15 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         if (entries.length) {
           const filled=await command('fill',{answers:entries.map(entry=>({...entry,fieldId:entry.fieldId.replace(/^jcf\d+::/, '')}))});
           if (!current()) return true;
-          for (const entry of filled.results || []) results.set(remoteFieldId(state.frameId,entry.fieldId),entry);
+          for (const entry of filled.results || []) {
+            const id = remoteFieldId(state.frameId, entry.fieldId);
+            results.set(id, entry);
+            if (entry.creditImproved) credits.verified(step.answers[id], entry.value);
+          }
           await refresh();
+          await finishCredits(step, credits);
+          await rejectEmbedded(state.errors);
+          if (!current()) return true;
           emit();
           if (failure) throw failure;
           // Conditional questions revealed by filling get their bounded late pass.
@@ -589,6 +651,9 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
           if (!current()) return true;
           await refresh();
           if (next.fields?.some(field=>!Object.hasOwn(step.questions,field.fieldId))) continue;
+        } else {
+          await finishCredits(step, credits);
+          if (!current()) return true;
         }
         if (failure) throw failure;
       }
@@ -627,7 +692,10 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         if (!current()) return true;
         next=await discover();
         if (next && (next.pageType!==before.pageType || next.url!==before.url || next.signature!==before.signature || next.frameId!==before.frameId)) break;
-        if (next?.errors.length) throw new Error('Embedded navigation rejected by validation. Review manually.');
+        if (next?.errors.length) {
+          await rejectEmbedded(next.errors);
+          throw new Error('Embedded navigation rejected by validation. Review manually.');
+        }
         await delay(Math.min(100,Math.max(1,deadline-Date.now())));
       } while (Date.now()<deadline);
       if (!next || next.signature===before.signature && next.pageType===before.pageType && next.url===before.url) throw new Error('Embedded navigation did not reach a new step. Check manually.');
@@ -692,6 +760,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         step.observation = signature;
         status('running', `Application step ${session.history.length}. Repair attempts ${step.repairs}/2.`);
         if (!step.primary) {
+          const credits = formCreditBatch();
           for (const field of fields) {
             const question = questionIdentity(field);
             if (step.questions[field.id] && step.questions[field.id] !== question) delete step.answers[field.id];
@@ -722,14 +791,18 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
             if (!localOnly) step.requests = (step.requests || 0) + 1;
             saveSession(session);
             status('running', `Generating answers for ${missing.length} fields.`);
-            const answers = await request(missing, {}, token, signature);
+            const answers = await request(missing, {}, token, signature, credits);
             if (!checkPage(signature, token, 'primary response')) return;
-            if (!answers.length && !localOnly) throw new Error('AI returned no usable answers. Resume to retry.');
+            if (!answers.length && !localOnly) {
+              await finishCredits(step, credits);
+              throw new Error('AI returned no usable answers. Resume to retry.');
+            }
             for (const entry of answers) step.answers[entry.fieldId] = entry;
           }
           step.primary = true;
           saveSession(session);
-          if (targets.length && !await applyAnswers(targets, Object.values(step.answers), token, signature)) return;
+          if (targets.length && !await applyAnswers(targets, Object.values(step.answers), token, signature, credits)) return;
+          await finishCredits(step, credits);
         } else {
           // Recover persisted answers after a full document reload without another primary request.
           if (!await applyResumeUploads(fields, token, signature)) return;
@@ -763,13 +836,19 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
           const targets = late.filter(f => f.type !== 'file' && shouldFill(f) && !runMaterials[materialKind(f)]);
           if (!await applyResumeUploads(late, token, signature)) return;
           if (targets.length) {
-            const answers = await request(targets, { allowSearch: false }, token, signature);
+            const credits = formCreditBatch();
+            const answers = await request(targets, { allowSearch: false }, token, signature, credits);
             if (!guard(token)) return;
-            if (!answers.length) throw new Error('AI returned no usable late-field answers. Resume to retry.');
+            if (!answers.length) {
+              await finishCredits(step, credits);
+              throw new Error('AI returned no usable late-field answers. Resume to retry.');
+            }
             for (const entry of answers) step.answers[entry.fieldId] = entry;
             for (const field of late) step.questions[field.id] = questionIdentity(field);
             saveSession(session);
-            if (!await applyAnswers(targets, answers, token, signature)) return;
+            if (!await applyAnswers(targets, answers, token, signature, credits)) return;
+            await finishCredits(step, credits);
+            if (!guard(token)) return;
           }
           for (const field of late) step.questions[field.id] = questionIdentity(field);
           saveSession(session);
@@ -971,6 +1050,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       if (platform.capabilities.materials) runMaterials = await snapshotMaterials(session, { persistRun: true });
       if (disposed || startGeneration !== generation) return;
       session.stepReview = false;
+      session.quickFillCredits = null;
       const step = session.steps[session.currentStep];
       if (step) {
         if (session.reason?.includes('Primary request limit reached')) {
@@ -996,12 +1076,13 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         if (token === generation) status('paused', `Submission failed: ${error.message}`);
       } finally { busy = false; emit(); }
     },
-    async reviewFilledPage(entries) {
+    async reviewFilledPage(entries, creditRecords = []) {
       if (busy || disposed || !session) return;
       const token = ++generation;
       busy = true;
       session.active = true;
       session.frameOwner = null;
+      session.quickFillCredits = creditRecords.length ? { url: window.location.href, observation: observePage(scanPageFields()), creditRecords } : null;
       results.clear();
       for (const [id, result] of entries) results.set(id, result);
       try {
@@ -1037,6 +1118,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         session.status = 'idle';
         if (session.materialRunRef && platform.capabilities.materials) void platform.materials.request('endRun', { sessionId: session.id, runRef: session.materialRunRef }).catch(() => {});
         session.reason = '';
+        session.quickFillCredits = null;
         const current = session.steps[session.currentStep];
         if (current) {
           current.primary = false;
@@ -1045,6 +1127,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
           current.lateRequests = 0;
           current.clicks = 0;
           current.answers = {};
+          current.creditRecords = [];
         }
         saveSession(session);
       }

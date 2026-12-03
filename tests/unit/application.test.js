@@ -967,6 +967,8 @@ test('hidden content and visible legal attestations do not pause application for
 test('engine repairs server rejection, advances two steps and stops before submit', async () => {
   render(`${input('answer', 'Describe your skills')}<p id="error" hidden role="alert"></p><button type="button">Continue</button>`);
   let clicks = 0, submitted = false, primary = 0, repairs = 0;
+  const refunded = [];
+  setPlatform({ ...createGmHost(), aiRefund: async ({ id }) => refunded.push(id) });
   document.querySelector('button').onclick = () => {
     clicks++;
     if (document.querySelector('input').value !== 'Accepted answer') {
@@ -988,13 +990,16 @@ test('engine repairs server rejection, advances two steps and stops before submi
   };
   const engine = createApplicationEngine({ settleMs: 0, transitionMs: 0, answer: async (fields, context) => {
     if (context.repairErrors?.length) repairs++; else primary++;
-    return { answers: fields.map(f => ({ fieldId: f.fieldId, value: context.repairErrors?.length ? 'Accepted answer' : f.fieldId === 'email' ? 'test@example.com' : 'Short', inferred: false })) };
+    const id = `request-${primary + repairs}`;
+    context.onCreditReceipt({ id, refundUntil: Date.now() + 60000 });
+    return { answers: fields.map(f => ({ fieldId: f.fieldId, value: context.repairErrors?.length ? 'Accepted answer' : f.fieldId === 'email' ? 'test@example.com' : 'Short', inferred: false, source: 'ai', creditRequestIds: [id] })) };
   }});
   await engine.start(job());
   assert.equal(engine.session.status, 'review');
   assert.equal(submitted, false);
   assert.equal(primary, 2);
   assert.equal(repairs, 1);
+  assert.deepEqual(refunded, ['request-1']);
   assert.equal(clicks, 2);
   assert.ok(engine.session.errors.some(e => e.fieldId === 'answer'));
   engine.destroy();
@@ -1918,4 +1923,23 @@ test('captured Ciena questions classify as an application and retain four distin
   document.body.innerHTML=await readFile(new URL('../../fixtures/ciena.wd5.myworkdayjobs.com-2026-10-07-03-13.html',import.meta.url),'utf8');
   assert.equal(scanFormFields().length,4);
   assert.equal(classifyPage().type,'application');
+});
+
+test('a partial fill keeps its charge while both ineffective repairs are refunded', async () => {
+  render(`<form id="application">${input('why', 'Why this role?')}${input('skills', 'Describe your skills')}<button type="button">Continue</button></form>`);
+  document.querySelector('#skills').setAttribute('data-reject-fill', 'true');
+  const refunded = [];
+  setPlatform({ ...createGmHost(), aiRefund: async ({ id }) => refunded.push(id) });
+  let requests = 0;
+  const engine = createApplicationEngine({ settleMs: 0, transitionMs: 0, answer: async (fields, context) => {
+    const id = `request-${++requests}`;
+    context.onCreditReceipt({ id, refundUntil: Date.now() + 60000 });
+    return { answers: fields.map(field => ({ fieldId: field.fieldId, value: 'Applicant answer', source: 'ai', creditRequestIds: [id] })) };
+  } });
+  try {
+    await engine.start(job());
+    assert.match(engine.session.reason, /Repair limit reached/);
+    assert.equal(requests, 3);
+    assert.deepEqual(refunded, ['request-2', 'request-3']);
+  } finally { engine.destroy(); }
 });

@@ -1,7 +1,7 @@
 import { api, isFirefox } from '../shared/browser.js';
 import { MSG, BROADCAST_KEYS } from '../shared/protocol.js';
 import { buildSnapshot, applySet, applyDelete, applyProfilePatch, writeSecret, clearSecret, hasApiKey, readAiStatus } from './storage.js';
-import { managedOperation } from './managed.js';
+import { managedOperation, queueAiRefund } from './managed.js';
 import { proxyAiRequest } from './ai.js';
 import { bindTabSession, getTabSession, watchTabLifecycle } from './tabs.js';
 import { registerFrame, listFrames, dropFrame, dropTab } from './frames.js';
@@ -53,6 +53,7 @@ const handlers = {
   },
 
   [MSG.AI_REQUEST]: ({ options }) => proxyAiRequest(options),
+  [MSG.AI_REFUND]: ({ receipt }) => queueAiRefund(receipt),
   [MSG.AI_STATUS]: async () => {
     if ((await readAiStatus()).mode === 'managed') {
       // A purchase paid while Settings was closed activates on the next status check.

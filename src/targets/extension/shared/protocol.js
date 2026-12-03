@@ -17,6 +17,7 @@ export const MSG = {
   // AI proxy
   AI_REQUEST: 'kr:ai-request',
   AI_STATUS: 'kr:ai-status',
+  AI_REFUND: 'kr:ai-refund',
   BILLING: 'kr:billing',
 
   // Tab-scoped session binding
@@ -49,7 +50,7 @@ export const MSG = {
 };
 
 /** Keys the background refuses to hand to any page context. */
-export const SECRET_KEYS = ['kr:secrets'];
+export const SECRET_KEYS = ['kr:secrets', 'kr:ai-refunds'];
 
 /**
  * Keys worth pushing to other contexts when they change. Sessions are tab-local

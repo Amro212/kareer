@@ -5,6 +5,7 @@ async function mockGateway(kr, credits = 5) {
     const original = globalThis.fetch;
     globalThis.__managedCalls = [];
     globalThis.__credits = credits;
+    const refundable = new Set();
     const status = () => ({ state: globalThis.__credits ? 'ready' : 'outOfCredits', monthly: 0,
       purchased: globalThis.__trial ? 0 : globalThis.__credits, trial: globalThis.__trial ? globalThis.__credits : 0, total: globalThis.__credits,
       trialExpiresAt: globalThis.__trial ? new Date(Date.now() + 30 * 86400000).toISOString() : null, billing: !globalThis.__trial,
@@ -21,10 +22,14 @@ async function mockGateway(kr, credits = 5) {
       if (path.startsWith('/v1/purchases/')) return Response.json({ status: 'complete', licenseKey: 'private-managed-license', aiStatus: status() });
       if (path === '/v1/trial') {
         globalThis.__trial = true;
-        globalThis.__credits = 20;
+        globalThis.__credits = 50;
         return Response.json({ licenseKey: `kr_${'T'.repeat(43)}`, aiStatus: status() });
       }
       if (path === '/v1/billing-portal') return Response.json({ url: 'https://billing.stripe.com/p/session/test_e2e' });
+      if (path === '/v1/ai/outcome') {
+        if (refundable.delete(body.id)) globalThis.__credits++;
+        return Response.json({ refunded: true, credits: status() });
+      }
       if (path === '/v1/ai') {
         if (globalThis.__failManagedOnce) {
           globalThis.__failManagedOnce = false;
@@ -40,7 +45,10 @@ async function mockGateway(kr, credits = 5) {
           if (body.messages || body.model) throw Error('The gateway builds prompts; clients send structured input only');
           content = JSON.stringify({ answers: body.input.fieldsToFill.map(f => ({ fieldId: f.fieldId, value: 'A useful answer', inferred: true })) });
         }
-        return new Response(JSON.stringify({ type: 'processing' }) + '\n' + JSON.stringify({ type: 'result', content, credits: status() }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
+        const receipt = globalThis.__creditOutcomes && !['document', 'documentRewrite', 'fieldRewrite'].includes(body.operation)
+          ? { id: body.id, refundUntil: Date.now() + 86400000 } : {};
+        if (receipt.id) refundable.add(receipt.id);
+        return new Response(JSON.stringify({ type: 'processing' }) + '\n' + JSON.stringify({ type: 'result', content, credits: status(), ...receipt }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
       }
       throw Error('Unexpected mocked route');
     };
@@ -89,17 +97,17 @@ test('staging sandbox pack claim and real managed autofill', async ({ kr }) => {
   }, JSON.parse(process.env.KR_TEST_CHECKOUT));
   const settings = await kr.context.newPage();
   await settings.goto(`${kr.optionsUrl()}#connection`);
-  await expect(settings.locator('#total-balance')).toHaveText('300 credits');
+  await expect(settings.locator('#total-balance')).toHaveText('450 credits');
   const greenhouse = await managedFixture(kr, false);
-  await expect(greenhouse.locator('.kr-model-chip')).toHaveText('300 credits');
+  await expect(greenhouse.locator('.kr-model-chip')).toHaveText('450 credits');
   await greenhouse.locator('#kr-autofill-btn').click();
   await expect(greenhouse.locator('#why')).not.toHaveValue('');
-  await expect(greenhouse.locator('.kr-model-chip')).toHaveText('299 credits');
-  await expect(settings.locator('#total-balance')).toHaveText('299 credits');
+  await expect(greenhouse.locator('.kr-model-chip')).toHaveText('449 credits');
+  await expect(settings.locator('#total-balance')).toHaveText('449 credits');
   const ashby = await managedFixture(kr, true);
   await ashby.locator('#kr-autofill-btn').click();
   await expect(ashby.locator('#why')).not.toHaveValue('');
-  await expect(ashby.locator('.kr-model-chip')).toHaveText('298 credits');
+  await expect(ashby.locator('.kr-model-chip')).toHaveText('448 credits');
 });
 
 test('a new installation without a key defaults to Kareer AI with the trial offer', async ({ kr }) => {
@@ -125,7 +133,7 @@ test('Kareer AI activates without showing models or leaking license credentials'
   await expect(options.locator('#ai-plans li.ai-plan')).toHaveCount(2);
   await expect(options.locator('#ai-plans li.ai-plan').nth(0)).toContainText('Kareer Monthly');
   await expect(options.locator('#ai-plans li.ai-plan').nth(0).locator('.ai-plan-price')).toHaveText('US$9.99 / month');
-  await expect(options.locator('#ai-plans li.ai-plan').nth(0)).toContainText('Best value · 40% less per credit');
+  await expect(options.locator('#ai-plans li.ai-plan').nth(0)).toContainText('Best value · 28% less per credit');
   await expect(options.locator('#ai-plans li.ai-plan').nth(1)).toContainText('Kareer Credit Pack');
   await expect(options.locator('#ai-plans li.ai-plan').nth(1).locator('.ai-plan-price')).toHaveText('US$4.99 once');
   await expect(options.locator('.ai-purchase-note')).toContainText('All sales are final');
@@ -355,7 +363,7 @@ test('managed cover letter generation and document rewrite share the metered gat
   expect(kr.openrouter.requests).toHaveLength(0);
 });
 
-test('a new browser claims the 20-credit trial once and a cover letter uses 3 credits', async ({ kr }, testInfo) => {
+test('a new browser claims the 50-credit trial once and a cover letter uses 3 credits', async ({ kr }, testInfo) => {
   await kr.seed({ apiKey: '', settings: { aiMode: 'managed' }, profile: { fullName: 'Test Applicant', email: 'test@example.com',
     workExperiences: [{ id: 'work1', title: 'Engineer', company: 'Example', description: 'Built useful software.' }] } });
   await mockGateway(kr, 0);
@@ -365,8 +373,8 @@ test('a new browser claims the 20-credit trial once and a cover letter uses 3 cr
   await options.locator('#start-trial').click();
   await expect(options.locator('#managed-state')).toHaveText('Ready');
   await expect(options.locator('#trial-offer')).toBeHidden();
-  await expect(options.locator('#trial-balance')).toHaveText('20');
-  await expect(options.locator('#total-balance')).toHaveText('20 credits');
+  await expect(options.locator('#trial-balance')).toHaveText('50');
+  await expect(options.locator('#total-balance')).toHaveText('50 credits');
   await expect(options.locator('#manage-billing')).toBeHidden();
   await expect(options.locator('#reveal-license')).toBeVisible();
   await expect(options.locator('#monthly-expiry')).toContainText('Trial credits expire');
@@ -382,7 +390,7 @@ test('a new browser claims the 20-credit trial once and a cover letter uses 3 cr
   await page.locator('#generate').click();
   await expect(page.locator('#feedback')).toContainText('Ready', { timeout: 45000 });
   await options.reload();
-  await expect(options.locator('#trial-balance')).toHaveText('17');
+  await expect(options.locator('#trial-balance')).toHaveText('47');
   await expect(options.locator('#trial-offer')).toBeHidden();
   await kr.worker.evaluate(() => chrome.storage.local.set({ 'kr:secrets': { trialUsed: 1 } }));
   await options.reload();
@@ -399,7 +407,7 @@ test('staging: a real trial pays for a 3-credit cover letter and can start a pac
   await options.goto(`${kr.optionsUrl()}#connection`);
   await options.locator('#start-trial').click();
   await expect(options.locator('#managed-state')).toHaveText('Ready', { timeout: 30000 });
-  await expect(options.locator('#trial-balance')).toHaveText('20');
+  await expect(options.locator('#trial-balance')).toHaveText('50');
   await expect(options.locator('#manage-billing')).toBeHidden();
   const materials = await kr.context.newPage();
   await materials.goto(`chrome-extension://${kr.extensionId}/materials/index.html?kind=coverLetter`);
@@ -407,7 +415,7 @@ test('staging: a real trial pays for a 3-credit cover letter and can start a pac
   await materials.locator('#generate').click();
   await expect(materials.locator('#feedback')).toContainText('Ready', { timeout: 120000 });
   await options.reload();
-  await expect(options.locator('#trial-balance')).toHaveText('17');
+  await expect(options.locator('#trial-balance')).toHaveText('47');
   await options.evaluate(() => { window.__opened = []; chrome.tabs.create = async ({ url }) => { window.__opened.push(url); }; });
   await options.locator('#buy-pack').click();
   // Paying stops here: Stripe Checkout challenges automated browsers with hCaptcha, which tests never solve.
@@ -452,4 +460,25 @@ test('popup controls stay usable while a free managed usage refresh is pending',
     await popup.locator('#open-options').click();
     await expect(await opened).toHaveURL(kr.optionsUrl());
   } finally { await kr.worker.evaluate(() => globalThis.__usageWaiters.forEach(resolve => resolve())); }
+});
+
+test('a confirmed autofill failure restores the credit in the panel', async ({ kr }) => {
+  await kr.seed({ apiKey: '', settings: { aiMode: 'managed' }, profile: {
+    fullName: 'Jordan Example', email: 'kareer-test@example.com', savedAnswers: { 'Reference note': 'Saved reference' },
+  } });
+  await mockGateway(kr, 1);
+  await kr.worker.evaluate(async () => {
+    const { 'kr:secrets': secrets } = await chrome.storage.local.get('kr:secrets');
+    await chrome.storage.local.set({ 'kr:secrets': { ...secrets, licenseKey: 'private-managed-license' },
+      'kr:ai-status': { state: 'ready', total: 1, purchased: 1 } });
+    globalThis.__creditOutcomes = true;
+  });
+  const page = await managedFixture(kr, false);
+  await page.locator('#why').evaluate(field => field.setAttribute('data-reject-fill', 'true'));
+  await page.locator('#kr-autofill-btn').click();
+  await expect.poll(async () => kr.worker.evaluate(() => globalThis.__managedCalls.filter(call => call.path === '/v1/ai/outcome').map(call => call.body))).toEqual([
+    { id: expect.any(String), outcome: 'failed' },
+  ]);
+  await expect(page.locator('.kr-model-chip')).toHaveText('1 credits');
+  await expect(page.locator('#email')).toHaveValue('kareer-test@example.com');
 });

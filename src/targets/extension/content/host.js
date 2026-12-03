@@ -121,6 +121,11 @@ export function createExtensionHost() {
     aiStatus: () => aiStatus,
     aiRefresh: async () => { aiStatus = await sendMessage({ type: MSG.AI_STATUS }); return aiStatus; },
     aiRequest,
+    aiRefund: async (receipt) => {
+      const result = await sendMessage({ type: MSG.AI_REFUND, receipt });
+      if (result?.credits) aiStatus = { ...aiStatus, ...result.credits };
+      return result;
+    },
     tabBind: (sessionId) => {
       sendMessage({ type: MSG.TAB_BIND, sessionId }).catch(() => {});
     },

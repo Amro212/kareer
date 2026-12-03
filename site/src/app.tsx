@@ -193,7 +193,7 @@ function Pricing() {
       <section id="request-costs">
         <h2>Cost per completed AI request</h2>
         <dl className="request-costs">{requestCosts.map(([label, cost]) => <div key={label}><dt>{label}</dt><dd>{creditCount(cost)}</dd></div>)}</dl>
-        <p>One autofill run can make multiple requests. Eligible credits that expire soonest are used first. Kareer never tops up credits automatically.</p>
+        <p>One autofill run can make multiple requests. Kareer returns a credit when it confirms that a form-filling request fixed no fields. Eligible credits that expire soonest are used first.</p>
       </section>
     </div>
     <CreditEstimator />
@@ -211,7 +211,7 @@ function Pricing() {
 function CreditTerms() {
   return <>
     <p>Filling forms from your saved profile is free. Kareer AI is optional. New users can start a free trial in Settings. Trial credits expire {credits.trial.days} days after activation and have no cash value. See <a href="/pricing/">current pricing</a> for the trial allowance. The monthly plan is {offers.monthly.price} per month and adds {creditCount(offers.monthly.credits)} each paid month. Unused monthly credits expire when that month ends. The credit pack is {offers.pack.price} once for {creditCount(offers.pack.credits)} that do not expire. Taxes may apply. Payment is handled by Stripe.</p>
-    <p>Credits are usage units for Kareer AI with no cash value. They cannot be transferred, exchanged or redeemed for cash. See <a href="/pricing/#request-costs">the credit cost per completed request</a>. One autofill run can make several requests. Failed or invalid results use no credit. Prices and credit amounts can change for future purchases. They never change for a purchase you already made.</p>
+    <p>Credits are usage units for Kareer AI with no cash value. They cannot be transferred, exchanged or redeemed for cash. See <a href="/pricing/#request-costs">the credit cost per completed request</a>. One autofill run can make several requests. Failed or invalid results use no credit. Kareer returns the credit when it confirms that a form-filling request fixed no fields. Requests that fix a field or whose outcome could not be confirmed still count. Kareer may add bonus credits to existing grants.</p>
   </>;
 }
 
