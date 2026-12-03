@@ -274,6 +274,12 @@ async function generatePageAnswers(fields, { settings, profile, allowSearch, job
     answer.provenance = answer.provenance === 'guessed' ? 'guessed' : 'inferred';
     answer.inferred = true;
     if (!OPTION_FIELD_TYPES.has(field.type)) answer.value = stripModelDashes(answer.value);
+    const limit = field.constraints?.maxLength;
+    if (field.ats?.adapter === 'workable' && ['text', 'textarea'].includes(field.type) &&
+        typeof answer.value === 'string' && limit > 0 && answer.value.length > limit) {
+      const prefix = answer.value.slice(0, limit).trimEnd();
+      answer.value = /\s/.test(answer.value[limit]) ? prefix : prefix.replace(/\s+\S*$/, '') || prefix;
+    }
     const pendingIndex = answers.findIndex(existing => existing.fieldId === answer.fieldId);
     if (pendingIndex >= 0) answers[pendingIndex] = answer;
     else answers.push(answer);

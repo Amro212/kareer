@@ -204,13 +204,18 @@ function resolveLiveElement(field) {
 function resolveLiveFileElement(field, root = document) {
   const fields = scanFormFields(root);
   deduplicateFields(fields);
-  const fresh = fields.find(candidate => candidate.id === field.id && candidate.type === "file")
-    || fields.find(candidate => candidate.type === "file");
+  const fileFields = fields.filter(candidate => candidate.type === 'file');
+  const explicit = detectAdapter().explicitResumeTarget;
+  const matches = explicit && field.ats?.canonicalKey
+    ? fileFields.filter(candidate => candidate.ats?.canonicalKey === field.ats.canonicalKey) : [];
+  const fresh = fileFields.find(candidate => candidate.id === field.id &&
+    (!explicit || candidate.ats?.canonicalKey === field.ats?.canonicalKey)) ||
+    (explicit ? matches.length === 1 ? matches[0] : null : fileFields[0]);
   if (fresh) {
     Object.assign(field, fresh);
     return fresh.element;
   }
-  return field.element;
+  return explicit ? null : field.element;
 }
 
 let shadowRootRef = null;
@@ -2053,17 +2058,18 @@ async function executeAutofillFlow() {
     };
     const allFileFields = detectedFieldsCache.filter(f => f.type === 'file');
     const fileFields = allFileFields.filter(f => isResumeField(f, allFileFields) && shouldFill(f) && !materials.resume);
+    const resumeName = fileFields.length ? (await platform.documents.meta())?.name : '';
     for (const field of fileFields) {
       if (token !== autofillGeneration) return;
       field.element = resolveLiveFileElement(field);
       // An earlier parser may already have attached this upload control.
-      if (!shouldFill(field)) continue;
+      if (!field.element || !shouldFill(field) || field.currentValue && field.currentValue === resumeName) continue;
       autofillProgress.statusText = `Attaching resume and waiting for processing: "${field.label}"`;
       updatePanelDOM();
       const didFill = await uploadResumeAndWait(field, { isCurrent: () => token === autofillGeneration });
       if (token !== autofillGeneration) return;
       field.element = resolveLiveFileElement(field);
-      const verification = didFill ? await verifyField(field, '') : { verified: false, error: 'No stored resume' };
+      const verification = didFill && field.element ? await verifyField(field, resumeName) : { verified: false, error: 'Resume was not attached' };
       if (verification.verified) {
         fieldResultsCache.set(field.id, { status: FILL_STATUS.VERIFIED, value: verification.actualValue || '', source: 'profile' });
       } else {

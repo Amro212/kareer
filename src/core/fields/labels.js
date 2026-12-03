@@ -239,6 +239,10 @@ export function extractGroupLabel(elements = [], groupName = '') {
  */
 export function extractOptionLabel(element) {
   if (!element) return '';
+  if (element.type === 'radio') {
+    const label = detectAdapter().radioOptionLabel?.(element);
+    if (label) return label;
+  }
 
   // 1. Check wrapping label
   const parentLabel = element.closest('label');

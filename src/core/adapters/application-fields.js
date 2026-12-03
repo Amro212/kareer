@@ -1,5 +1,5 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
-import { countryCode, explicitCountryCode, countryCodes, countryNames, eligibilityCanonicalKey, eligibilityOptionMatches, workAuthorizationValue } from './canonical.js';
+import { canonicalProfileValue, countryCode, explicitCountryCode, countryCodes, countryNames, eligibilityCanonicalKey, eligibilityOptionMatches, workAuthorizationValue } from './canonical.js';
 import { fixedProfileAnswer } from '../profile.js';
 import { optionKey, findExactOption, readComboboxSelection } from '../fields/combobox.js';
 import { locationMatches } from '../location.js';
@@ -11,7 +11,7 @@ import { isVisible } from '../pageClassifier.js';
 const profileKeys = {
   first_name: 'firstName', last_name: 'lastName', full_name: 'fullName',
   preferred_first_name: 'preferredName', preferred_last_name: 'preferredLastName',
-  email: 'email', phone: 'phone', location: 'location', city: 'city', state: 'stateProvince',
+  email: 'email', phone: 'phone', start_date: 'startDate', location: 'location', city: 'city', state: 'stateProvince',
   country: 'country', address: 'streetAddress', address_2: 'addressLine2', postal_code: 'postalCode',
   linkedin: 'linkedin', github: 'github', portfolio: 'portfolio', twitter: 'twitter', behance: 'behance',
   dribbble: 'dribbble', website: 'website', additional_url: 'additionalUrl', highestDegree: 'educationLevel',
@@ -24,7 +24,11 @@ export const rowBindings = new WeakMap();
 export function applicationOptionMatches(field, actual, expected) {
   const key=field.ats?.canonicalKey;
   if (['location','city_state'].includes(key)) return locationMatches(actual,expected);
-  if (['country','phone_country'].includes(key)) return Boolean(countryCode(actual.replace(/\s*\(?\+\d+\)?$/,'')) && countryCode(actual.replace(/\s*\(?\+\d+\)?$/,'')) === countryCode(expected));
+  if (['country','phone_country'].includes(key)) {
+    const withoutDialCode = value => countryCode(value.replace(/^\+\d+\s+|\s*\(?\+\d+\)?$/g, ''));
+    const country = withoutDialCode(actual);
+    return Boolean(country && country === withoutDialCode(expected));
+  }
   if (/_month$/.test(key || '')) {
     const month=value=>/^\d+$/.test(value) ? Number(value) : ['january','february','march','april','may','june','july','august','september','october','november','december'].findIndex(name=>name===optionKey(value) || name.slice(0,3)===optionKey(value))+1;
     return Boolean(month(actual) && month(actual)===month(expected));
@@ -160,6 +164,7 @@ export function applicationProfileValue(field, profile, { jobContext } = {}) {
     }
     return record[key] ?? '';
   }
+  if (['current_date', 'over18', 'salary'].includes(key)) return canonicalProfileValue(key, profile) || '';
   if (key === 'source') return 'LinkedIn';
   if (['work_auth', 'sponsorship'].includes(key)) return eligibilityValue(field, profile, jobContext) || profile.savedAnswers?.[field.label] || '';
   if (key === 'current_company_name') {
@@ -280,5 +285,5 @@ export function applicationUploadState(element, containerSelector, nameSelector)
   const name = [...new Set(names)].length === 1 ? names[0] : attached && names.some(value => value.includes(attached)) ? attached : '';
   const rejected = [...container.querySelectorAll('[aria-invalid=true],[role=alert],.error,.field-error')].some(node => visible(node) && /error|failed|invalid|rejected/i.test(node.textContent));
   const busy = [...container.querySelectorAll('[aria-busy=true],[role=progressbar]')].some(visible);
-  return {name,accepted:Boolean(name && !busy && !rejected)};
+  return {name,accepted:Boolean(name && !busy && !rejected),busy};
 }

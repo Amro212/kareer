@@ -1,4 +1,5 @@
 import { test, expect } from './support/fixtures.js';
+import { readFileSync } from 'node:fs';
 
 const profile = {
   firstName: 'Casey',
@@ -137,3 +138,155 @@ test('a hosted application can fill inside an employer iframe', async ({ kr }) =
   await expect(page.locator('#kr-main-panel')).toContainText('embedded');
   expect(kr.openrouter.requests).toHaveLength(0);
 });
+
+test('Workable scans and autofills the captured Saalex application', async ({ kr }) => {
+  const longAnswer = 'I am looking for a role where I can apply my technical experience and contribute to a team. '.repeat(3);
+  await kr.seed({ profile: {
+    ...profile,
+    streetAddress: '123 Example Street', addressLine2: 'Unit 2',
+    city: 'Ridgecrest', stateProvince: 'CA', country: 'United States', postalCode: '93555',
+    birthDate: '1995-02-01',
+    expectedSalary: '85000', salaryCurrency: 'USD', salaryPeriod: 'Annual',
+    startDate: '2027-01-15',
+    workEligibilities: [{ country: 'United States', workAuthorization: 'Yes' }],
+    savedAnswers: { 'Type of Employment Desired': 'Full-Time' },
+  }, settings: { autoSubmit: false } });
+
+  kr.openrouter.handler = request => {
+    const fields = JSON.parse(request.messages.at(-1).content).fieldsToFill;
+    const answers = fields.flatMap(field => {
+      const value = {
+        CA_31134: 'No',
+        CA_31142: longAnswer,
+        CA_31170: 'Yes',
+        input_CA_42078_input: 'I do not want to answer',
+        input_CA_42079_input: 'I do not wish to answer',
+        QA_12663010: 'No',
+      }[field.fieldId];
+      return value ? [{ fieldId: field.fieldId, value }] : [];
+    });
+    return { choices: [{ message: { content: JSON.stringify({ answers }) } }] };
+  };
+  const page = await kr.context.newPage();
+  const url = 'https://apply.workable.com/saalex/j/EB068A3143/apply/';
+  const body = readFileSync(new URL('../../fixtures/workable-saalex-2026-12-03-captured.html', import.meta.url), 'utf8');
+  const replay = readFileSync(new URL('./support/workable-saalex-replay.js', import.meta.url), 'utf8');
+  await page.route('**/*', route => route.request().url() === url
+    ? route.fulfill({ contentType: 'text/html', body: body + '<script>' + replay + '</script>' })
+    : route.abort());
+  await page.goto(url);
+  await page.locator('#kr-autofill-btn').click();
+
+  await expect(page.locator('input[name="CA_31132"][value="300032"]')).toBeChecked();
+  await expect(page.locator('[data-ui="CA_31133"] label:has([aria-checked="true"])')).toContainText('Yes');
+  await expect(page.locator('[data-ui="CA_31134"] label:has([aria-checked="true"])')).toContainText('No');
+  await expect(page.locator('[data-ui="CA_31138"] label:has([aria-checked="true"])')).toContainText('Full-Time');
+  await expect(page.locator('[data-ui="CA_31170"] input:checked')).toHaveCount(1);
+  await expect(page.locator('input[name="QA_12663010"][value="false"]')).toBeChecked();
+  await expect(page.locator('#CA_49608')).toHaveValue('123 Example Street');
+  await expect(page.locator('#CA_31139')).toHaveValue('85000 USD Annual');
+  await expect(page.locator('#input_CA_49611_input')).toHaveValue('CA');
+  await expect(page.locator('#input_CA_42078_input')).toHaveValue('I do not want to answer');
+  await expect(page.locator('#input_CA_42079_input')).toHaveValue('I do not wish to answer');
+  await expect(page.locator('#CA_31137')).toHaveValue('01/15/2027');
+  const today = await page.evaluate(() => new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }));
+  await expect(page.locator('#CA_31168')).toHaveValue(today);
+  await expect(page.locator('#CA_31169')).toHaveValue(today);
+  await expect(page.locator('#CA_31142')).toHaveValue(/^[\s\S]{1,127}$/);
+  await expect(page.locator('#CA_31142')).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#CA_31316')).toHaveValue('');
+  await expect(page.locator('[data-input-type="select"] input[aria-expanded="true"]')).toHaveCount(0);
+  await expect(page.locator('form[data-ui="application-form"]')).not.toHaveAttribute('data-submitted', 'true');
+
+  const fields = JSON.parse(kr.openrouter.requests[0].body.messages.at(-1).content).fieldsToFill;
+  expect(fields.find(field => field.fieldId === 'CA_31134').options.map(option => option.label)).toEqual(['Yes', 'No']);
+  expect(fields.filter(field => field.type === 'radio').flatMap(field => field.options.map(option => option.label)).join(' ')).not.toContain('SVGs not supported');
+  expect(fields.find(field => field.fieldId === 'input_CA_42078_input').required).toBe(true);
+  expect(fields.find(field => field.fieldId === 'input_CA_42079_input').required).toBe(true);
+  expect(fields.find(field => field.fieldId === 'CA_31142').constraints.maxLength).toBe(127);
+});
+
+test('Workable settles a parsed form, saves dated rows and fills the separate availability date', async ({ kr }) => {
+  await kr.seed({ profile: {
+    ...profile,
+    startDate: '2027-01-15',
+    education: [{ id: 'edu-1', institution: 'Fixture University' }],
+    workExperiences: [{ id: 'work-1', title: 'Technician', company: 'Fixture Company', startDate: '2023-05', endDate: '2024-07' }],
+  }, apiKey: '', settings: { autoSubmit: true, overwriteExisting: true }, resume: {
+    name: 'casey-resume.pdf', type: 'application/pdf', contents: '%PDF-1.4 fictional test file',
+  } });
+  const page = await kr.context.newPage();
+  const url = 'https://apply.workable.com/fixture/j/123/apply';
+  const body = readFileSync(new URL('../../fixtures/workable-hosted-sections-replay.html', import.meta.url), 'utf8');
+  await page.route('https://apply.workable.com/**', route => route.request().url() === url
+    ? route.fulfill({ contentType: 'text/html', body }) : route.fulfill({ status: 404 }));
+  await page.goto(url);
+  await page.locator('#kr-autofill-btn').click();
+  await expect(page.locator('#firstname')).toHaveValue('Casey');
+  await expect(page.locator('#source')).toHaveValue('linkedin');
+  await expect(page.locator('[data-ui="experience"] dd[data-ui="start_date"]')).toHaveText('05/2023');
+  await expect(page.locator('[data-ui="experience"] dd[data-ui="end_date"]')).toHaveText('07/2024');
+  await expect(page.locator('#CA_31137')).toHaveValue('01/15/2027');
+  const today = await page.evaluate(() => new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }));
+  await expect(page.locator('#CA_31168')).toHaveValue(today);
+  await expect(page.locator('.react-datepicker')).toHaveCount(0);
+  await expect(page.locator('[data-ui="education"] [data-ui="group"]')).toHaveCount(1);
+  await expect(page.locator('body')).toHaveAttribute('data-resume-count', '1');
+  await expect(page.locator('#missing')).toHaveValue('');
+  await expect(page.locator('#kr-main-panel')).toContainText('AI is unavailable');
+  await expect(page.locator('body')).not.toHaveAttribute('data-submitted', 'true');
+});
+
+for (const vendor of [
+  {
+    name: 'Rippling', host: 'ats.rippling.com', form: 'form',
+    fields: '<input data-input="first_name"><input data-input="email">',
+    container: 'data-testid="field"',
+    picker: '<div data-testid="location"><input id="location" aria-labelledby="location-label" aria-autocomplete="list"></div>',
+    place: 'data-input="externalPlaceId"', menu: '<ul id="locations" role="listbox" hidden></ul>',
+    option: '<li data-selectable="true">Toronto, ON, Canada</li>',
+  },
+  {
+    name: 'Teamtailor', host: 'fixture.teamtailor.com',
+    form: 'form id="job-application-form" data-controller="careersite--form"',
+    fields: '<input name="candidate[first_name]"><input name="candidate[email]"><input type="tel" name="candidate[phone]">',
+    container: 'data-controller="forms--inputs--location"',
+    picker: '<input id="location" name="candidate[location][query]" role="combobox" aria-autocomplete="list" aria-controls="locations">',
+    place: 'data-forms--inputs--location-target="placeIdInput"', menu: '<div id="locations" role="listbox" hidden></div>',
+    option: '<div role="option">Toronto, ON, Canada</div>',
+  },
+]) {
+  test(`${vendor.name} commits a location in the owning widget`, async ({ kr }) => {
+    await kr.seed({ profile: { ...profile, phone: '416 555 0123', phoneCountry: 'CA', location: 'Toronto, Ontario, Canada' }, apiKey: '' });
+    const page = await kr.context.newPage();
+    const url = `https://${vendor.host}/fixture/apply`;
+    await page.route(url, route => route.fulfill({ contentType: 'text/html', body: `
+      <h1>Support Engineer</h1><${vendor.form}>${vendor.fields}
+      <div ${vendor.container}><label id="location-label" for="location">${vendor.name === 'Teamtailor' ? 'Address' : 'Location'}</label>
+        ${vendor.picker}<input type="hidden" id="place-id" ${vendor.place}>${vendor.menu}
+      </div>
+      <button type="submit">Submit application</button></form>
+      <script>
+        const input = document.querySelector('#location');
+        const place = document.querySelector('#place-id');
+        const menu = document.querySelector('#locations');
+        input.addEventListener('input', () => {
+          place.value = '';
+          menu.hidden = input.value !== 'Toronto';
+          menu.innerHTML = menu.hidden ? '' : ${JSON.stringify(vendor.option)};
+        });
+        menu.addEventListener('click', event => {
+          if (event.target === menu) return;
+          input.value = event.target.textContent;
+          place.value = 'fixture-place';
+          menu.hidden = true;
+        });
+      </script>` }));
+    await page.goto(url);
+    await page.locator('#kr-autofill-btn').click();
+    await expect(page.locator('#place-id')).toHaveValue('fixture-place');
+    await expect(page.locator('#location')).toHaveValue('Toronto, ON, Canada');
+    if (vendor.name === 'Teamtailor') await expect(page.locator('input[type="tel"]')).toHaveValue('416 555 0123');
+    expect(kr.openrouter.requests).toHaveLength(0);
+  });
+}

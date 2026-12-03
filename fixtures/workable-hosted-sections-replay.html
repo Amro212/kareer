@@ -1,0 +1,125 @@
+<!doctype html>
+<title>Engineer - Fixture Company - Application</title>
+<!-- Reduced Saalex/Liberty Mutual captures, 2026-12-01. All data is fictional. -->
+<h1 data-ui="job-title">Engineer</h1>
+<form data-ui="application-form">
+  <label>First name<input id="firstname" name="firstname"></label>
+  <label>Resume<input id="resume" type="file" data-ui="resume" required></label>
+  <label for="source">Referral source</label>
+  <select id="source" required><option value="">Select</option><option value="old">Old option</option></select>
+  <div data-ui="education">
+    <button type="button" data-ui="add-section" aria-label="Add Education">Add</button>
+    <ul><li><div data-ui="group"><dl><dt>School</dt><dd data-ui="school">Fixture University</dd></dl></div></li></ul>
+  </div>
+  <div data-ui="experience">
+    <button type="button" data-ui="add-section" aria-label="Add Experience">Add</button>
+    <ul></ul>
+  </div>
+  <label><strong id="CA_31137_label">When would you be available to begin work?</strong>
+    <div class="react-datepicker-wrapper"><div class="react-datepicker__input-container">
+      <input id="CA_31137" name="CA_31137" data-ui="CA_31137" type="text" inputmode="tel"
+        aria-labelledby="CA_31137_label" placeholder="MM/DD/YYYY" required>
+    </div></div>
+  </label>
+  <label><strong id="CA_31168_label">Authorization Signature Date:</strong>
+    <div class="react-datepicker-wrapper"><div class="react-datepicker__input-container">
+      <input id="CA_31168" name="CA_31168" data-ui="CA_31168" type="text" inputmode="tel"
+        aria-labelledby="CA_31168_label" placeholder="MM/DD/YYYY">
+    </div></div>
+  </label>
+  <label for="missing">Required unanswered question</label><textarea id="missing" required></textarea>
+  <button type="submit" data-ui="apply-button">Submit application</button>
+</form>
+<script>
+  document.querySelector('#resume').addEventListener('change', () => {
+    document.querySelector('#source').innerHTML = '<option value="">Select</option><option value="linkedin">LinkedIn</option>';
+    document.body.dataset.resumeCount = String(Number(document.body.dataset.resumeCount || 0) + 1);
+  });
+  // Reduced replay of the date mask on Saalex's standalone date questions.
+  for (const input of document.querySelectorAll('input[placeholder="MM/DD/YYYY"]')) {
+    let accepted = '', digit = '';
+    const wrapper = input.closest('.react-datepicker-wrapper');
+    input.addEventListener('focus', () => {
+      const popup = document.createElement('div');
+      popup.className = 'react-datepicker';
+      wrapper.after(popup);
+    });
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Escape') wrapper.nextElementSibling?.remove();
+      digit = /^\d$/.test(event.key) ? event.key : '';
+    });
+    input.addEventListener('blur', () => wrapper.nextElementSibling?.remove());
+    input.addEventListener('input', event => {
+      const digits = input.value.replace(/\D/g, '');
+      if (digit && event.data === digit && digits === accepted.replace(/\D/g, '') + digit) {
+        accepted = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('/');
+      }
+      input.value = accepted;
+      digit = '';
+    });
+  }
+  for (const section of document.querySelectorAll('[data-ui="education"], [data-ui="experience"]')) {
+    section.querySelector('[data-ui="add-section"]').addEventListener('click', event => {
+      const add = event.currentTarget;
+      add.disabled = true;
+      const school = section.dataset.ui === 'education';
+      const editor = document.createElement('div');
+      editor.dataset.ui = 'editor';
+      editor.innerHTML = `
+        ${school ? '<input name="school" required>' : '<input name="title" required><input name="company">'}
+        <label>Start date<div class="react-datepicker-wrapper"><input name="start_date" type="text" placeholder="MM/YYYY"></div></label>
+        <label>End date<div class="react-datepicker-wrapper"><input name="end_date" type="text" placeholder="MM/YYYY"></div></label>
+        <button type="button" data-ui="save-section">Save</button>`;
+      section.querySelector('ul').append(editor);
+      for (const input of editor.querySelectorAll('input[placeholder="MM/YYYY"]')) {
+        const wrapper = input.closest('.react-datepicker-wrapper');
+        input.addEventListener('click', () => {
+          if (wrapper.nextElementSibling) return;
+          const popper = document.createElement('div');
+          popper.className = 'react-datepicker__tab-loop';
+          popper.innerHTML = `
+            <div class="react-datepicker-popper"><dialog open><div class="react-datepicker" aria-hidden="true">
+              <div class="react-datepicker__header react-datepicker-year-header">2026</div>
+              <button type="button" class="react-datepicker__navigation--previous">Previous Year</button>
+              <div class="react-datepicker__month" role="listbox" aria-label="month 2026-12">
+                <div class="react-datepicker__month-4" role="option">May</div>
+                <div class="react-datepicker__month-6" role="option">Jul</div>
+              </div>
+            </div></dialog></div>`;
+          wrapper.after(popper);
+          const year = popper.querySelector('.react-datepicker-year-header');
+          const month = popper.querySelector('.react-datepicker__month');
+          popper.querySelector('button').addEventListener('click', () => {
+            year.textContent = Number(year.textContent) - 1;
+            month.setAttribute('aria-label', 'month ' + year.textContent + '-12');
+          });
+          for (const [index, option] of [...popper.querySelectorAll('[role=option]')].entries()) option.addEventListener('click', () => {
+            input.value = (index === 0 ? '05/' : '07/') + year.textContent;
+            popper.remove();
+          });
+        });
+        input.addEventListener('keydown', event => {
+          if (event.key === 'Escape') wrapper.nextElementSibling?.remove();
+        });
+      }
+      editor.querySelector('[data-ui="save-section"]').addEventListener('click', () => {
+        const item = document.createElement('li');
+        const card = document.createElement('div');
+        card.dataset.ui = 'group';
+        for (const field of editor.querySelectorAll('input')) {
+          const value = document.createElement('dd');
+          value.dataset.ui = field.name;
+          value.textContent = field.value;
+          card.append(value);
+        }
+        item.append(card);
+        editor.replaceWith(item);
+        add.disabled = false;
+      });
+    });
+  }
+  document.querySelector('form').addEventListener('submit', event => {
+    event.preventDefault();
+    document.body.dataset.submitted = 'true';
+  });
+</script>

@@ -45,6 +45,8 @@ export function jobPageEvidence(doc, { continuity = false, stepHeading = null } 
   const loc = doc.location || doc.defaultView?.location || {hostname:'',href:''};
   if (detectAdapter(loc, doc).id !== 'generic') return yes('ats-adapter');
   if (findJobPosting(doc)) return yes('job-posting-schema');
+  if (loc.hostname === 'apply.clearcompany.com' && new URLSearchParams(loc.search).has('jobId') &&
+      doc.querySelector('script[data-site-id][src^="https://careers-content.clearcompany.com/"]')) return yes('clearcompany-job-posting');
   const roots = accessibleRoots(doc);
   const all = selector => roots.flatMap(root => [...root.querySelectorAll(selector)]).filter(visible);
   const headingElements = all(JOB_HEADINGS);

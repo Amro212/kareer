@@ -10,8 +10,9 @@ import { leverAdapter } from './lever.js';
 import { ashbyAdapter } from './ashby.js';
 import { smartrecruitersAdapter } from './smartrecruiters.js';
 import { hostedFormAdapters } from './hosted-forms.js';
+import { workableAdapter } from './workable.js';
 
-const SPECIFIC = [...hostedFormAdapters, workdayAdapter, greenhouseAdapter, leverAdapter, ashbyAdapter, smartrecruitersAdapter];
+const SPECIFIC = [workableAdapter, ...hostedFormAdapters, workdayAdapter, greenhouseAdapter, leverAdapter, ashbyAdapter, smartrecruitersAdapter];
 export const adapterById = id => SPECIFIC.find(adapter => adapter.id === id) || genericAdapter;
 
 function currentLocation() {
@@ -40,4 +41,4 @@ export function detectAdapter(loc = currentLocation(), doc = currentDocument()) 
   }) || genericAdapter;
 }
 
-export { genericAdapter, workdayAdapter, greenhouseAdapter, leverAdapter, ashbyAdapter, smartrecruitersAdapter };
+export { genericAdapter, workdayAdapter, greenhouseAdapter, leverAdapter, ashbyAdapter, smartrecruitersAdapter, workableAdapter };

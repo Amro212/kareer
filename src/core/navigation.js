@@ -85,8 +85,11 @@ export function inspectContinue(doc = document) {
 }
 
 export function inspectSubmit(doc = document) {
-  const adapterControl = detectAdapter(doc.defaultView?.location, doc).submitControl?.(doc);
-  const matches = actionControls(doc).filter(isSubmitControl);
+  const adapter = detectAdapter(doc.defaultView?.location, doc);
+  const adapterControl = adapter.submitControl?.(doc);
+  const scope = adapter.explicitResumeTarget && adapter.applicationRoot?.(doc);
+  const matches = scope && adapterControl && isVisible(adapterControl) ? [adapterControl] :
+    actionControls(doc).filter(element => (!scope || scope.contains(element) || element.form === scope) && isSubmitControl(element));
   if (adapterControl && isVisible(adapterControl) && !matches.includes(adapterControl)) matches.push(adapterControl);
   const control = matches.length === 1 ? matches[0] : null;
   let reason = '';

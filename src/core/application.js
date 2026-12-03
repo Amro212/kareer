@@ -5,7 +5,7 @@ import { inspectValidation } from './validation.js';
 import { findContinue, inspectContinue, inspectSubmit, pageSignature, isDisabled, observePage, comparePages, workflowLabel, questionIdentity } from './navigation.js';
 import { rememberAnswer, recallAnswer } from './memory.js';
 import { getSettings, getProfile, hasAi } from './storage.js';
-import { scanFormFields as scanAllFields, harvestComboboxOptions } from './fields/scanner.js';
+import { scanFormFields as scanAllFields, harvestComboboxOptions, isVisibleField } from './fields/scanner.js';
 import { normalizeFieldsForAI } from './fields/normalize.js';
 import { fillField } from './fields/fillers.js';
 import { uploadResumeAndWait, isResumeField } from './resume.js';
@@ -20,8 +20,14 @@ import { logger } from './debug.js';
 import { applyRemoteResumeUploads, embeddedApplicationStates, remoteFieldId, collectRemoteValidation } from './remote.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const scanPageFields = () => scanAllFields().filter(f => (isVisible(f.element) || f.type === 'file' && isVisible(f.element.parentElement)) && !f.element.closest('[role=listbox],.select__menu')).map(f => ({ ...f, label: workflowLabel(f) }));
-const scanFormFields = () => scanPageFields().filter(f => !f.element.disabled && !f.element.readOnly);
+const scanPageFields = () => {
+  const adapter = detectAdapter();
+  return scanAllFields().filter(f => isVisibleField(f, adapter) && !f.element.closest('[role=listbox],.select__menu')).map(f => ({ ...f, label: workflowLabel(f) }));
+};
+const scanFormFields = () => {
+  const adapter = detectAdapter();
+  return scanPageFields().filter(f => !f.element.disabled && (!f.element.readOnly || adapter.canFillReadonly?.(f.element)));
+};
 const unfilled = field => field.hasExistingValue ? false : field.type === 'checkbox' && !field.widget ? !field.element.checked : !String(field.currentValue ?? '').trim();
 const empty = field => detectAdapter().needsFill?.(field, getProfile()) ?? unfilled(field);
 const shouldFill = field => detectAdapter().needsFill?.(field, getProfile()) ?? (getSettings().overwriteExisting || empty(field));
@@ -145,7 +151,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       : `Page changed or became ambiguous during ${stage}. Inspect the current step before resuming.`);
     return false;
   }
-  async function settleFields(snapshot, token, stage = 'form settling', fieldId) {
+  async function settleFields(snapshot, token, stage = 'form settling', fieldId, resumeParsed = false) {
     const deadline = Date.now() + navigationTimeoutMs;
     let previous = '', stableSince = Date.now(), loading = false, disabledFields = [];
     do {
@@ -157,7 +163,8 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       if (state !== previous) { previous = state; stableSince = Date.now(); }
       loading = Array.from(document.querySelectorAll('[aria-busy="true"]')).some(node => isVisible(node) && fields.some(field => node.contains(field.element)));
       const questions = session.steps[session.currentStep]?.questions || {};
-      if (fields.some(f => Object.hasOwn(questions, f.id) && questions[f.id] !== questionIdentity(f))) {
+      const changedQuestions = fields.filter(f => Object.hasOwn(questions, f.id) && questions[f.id] !== questionIdentity(f));
+      if (changedQuestions.length && !resumeParsed) {
         checkPage(snapshot, token, stage, fieldId);
         if (!guard(token)) return false;
         status('paused', 'A question or its options changed. Inspect the page before resuming.');
@@ -166,7 +173,17 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       // Disabled controls present at the start are not pending actions, including
       // remembered consent questions. Newly disabled dependencies still settle.
       disabledFields = fields.filter(f => f.element.disabled && !snapshot.fields.find(old => old.id === f.id)?.disabled);
-      if (change === 'same' && !loading && !disabledFields.length && Date.now() - stableSince >= Math.min(settleMs, 200)) return checkPage(snapshot, token, stage, fieldId);
+      if (change === 'same' && !loading && !disabledFields.length && Date.now() - stableSince >= Math.min(settleMs, 200)) {
+        if (changedQuestions.length) {
+          const step = session.steps[session.currentStep];
+          for (const field of changedQuestions) {
+            delete step.answers[field.id];
+            if (step.primary) delete questions[field.id]; // Re-enter late-field discovery.
+            else questions[field.id] = questionIdentity(field);
+          }
+        }
+        return checkPage(snapshot, token, stage, fieldId);
+      }
       if (Date.now() >= deadline) break;
       await delay(Math.min(50, Math.max(1, deadline - Date.now())));
     } while (true);
@@ -267,24 +284,28 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     status('paused', `The page's Continue button stayed disabled after waiting ${navigationTimeoutMs / 1000}s. Auto Continue is still on; inspect the page before resuming.`);
   }
   async function applyResumeUploads(fields, token, signature) {
-    for (const entry of await applyGeneratedMaterials(fields, runMaterials, { overwriteExisting: getSettings().overwriteExisting, isCurrent: () => guard(token) })) results.set(entry.fieldId, entry);
+    const generated = await applyGeneratedMaterials(fields, runMaterials, { overwriteExisting: getSettings().overwriteExisting, isCurrent: () => guard(token) });
+    for (const entry of generated) results.set(entry.fieldId, entry);
+    if (detectAdapter().parsesResume && runMaterials.resume &&
+        fields.some(field => materialKind(field) === 'resume' && generated.some(entry => entry.fieldId === field.id && entry.status === 'verified')) &&
+        !await settleFields(signature, token, 'resume parsing', undefined, true)) return false;
     const files = fields.filter(f => f.type === 'file' && isResumeField(f, fields) && !runMaterials.resume);
     if (!platform.capabilities.fileUpload) return true;
     const meta = await platform.documents.meta();
     for (const original of files) {
       if (!await settleFields(signature, token, 'before field action', original.id)) return false;
-      const field = scanFormFields().find(f => f.id === original.id && f.type === 'file');
+      const field = scanFormFields().find(f => f.id === original.id && isResumeField(f, fields));
       if (!field) continue;
-      if (!empty(field) && !getSettings().overwriteExisting) {
+      if (!empty(field)) {
         // A preceding parser can attach the Resume widget before its turn.
         const verified = await verifyField(field, meta?.name);
         if (verified.verified) { results.set(field.id,{status:'verified',value:verified.actualValue,inferred:false,source:'profile',error:''}); emit(); }
-        continue;
+        if (verified.verified || !getSettings().overwriteExisting) continue;
       }
       field.element.scrollIntoView?.({ block: 'center', behavior: 'instant' });
       const filled = await uploadResumeAndWait(field, { isCurrent: () => token === generation && Boolean(session?.active) });
       await delay(settleMs);
-      if (!await settleFields(signature, token, 'field action', field.id)) return false;
+      if (!await settleFields(signature, token, 'field action', field.id, filled && detectAdapter().parsesResume)) return false;
       const live = scanFormFields().find(f => f.id === field.id);
       const verified = filled && live ? await verifyField(live, meta?.name) : { verified: false };
       results.set(field.id, {

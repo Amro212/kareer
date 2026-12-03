@@ -104,7 +104,7 @@ export function getComboboxMenus(element) {
 
 export function discoverComboboxOptions(element) {
   const options = [...new Set(getComboboxMenus(element).flatMap(menu => {
-    if (menu.hidden || menu.getAttribute('aria-hidden') === 'true' || menu.style.display === 'none') return [];
+    if (menu.hidden || menu.getAttribute('aria-hidden') === 'true' || menu.style.display === 'none' || menu.closest('dialog:not([open])')) return [];
     const optionSelector = detectAdapter().comboboxOptionSelector(element)
       || (isLeverLocation(element) ? '.dropdown-results > .dropdown-location' : isPlacesLocation(element) ? '.pac-item' : OPTION);
     return Array.from(menu.querySelectorAll(optionSelector)).filter(option =>
@@ -289,12 +289,12 @@ export async function waitForComboboxOptions(element, timeoutMs, locationQuery) 
     });
     // A pre-existing list may belong to a previous request. Require relevance
     // to every query term; never accept the first nonempty list blindly.
-    const location = isLeverLocation(element) || isPlacesLocation(element) || isResidenceLabel(extractLabel(element));
+    const adapter = detectAdapter();
+    const meta = adapter.fieldMetadata?.(element);
+    const location = isLeverLocation(element) || isPlacesLocation(element) || meta?.ats?.canonicalKey === 'location' || isResidenceLabel(extractLabel(element));
     const options = discoverComboboxOptions(element).filter(option => {
       if (isLeverLocation(element) && search && (Date.now() - search.started < 500 || search.priorOptions.has(option))) return false;
       const text = optionKey(optionData(option).label);
-      const adapter = detectAdapter();
-      const meta = adapter.fieldMetadata?.(element);
       return location && query
         ? locationMatches(text, locationQuery || query)
         : words.every(word => text.includes(word)) || Boolean(meta && adapter.optionMatches?.(meta, optionData(option).label, targetQuery));

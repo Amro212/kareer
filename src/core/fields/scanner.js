@@ -38,6 +38,12 @@ function isInsideCopilot(el) {
   return false;
 }
 
+export function isVisibleField(field, adapter = detectAdapter()) {
+  const element = field.element;
+  const anchor = adapter.fieldAnchor?.(element) || element;
+  return isPageVisible(anchor) || field.type === FIELD_TYPES.FILE && isPageVisible(element.parentElement);
+}
+
 function isRequired(el, labelText) {
   if (el.hasAttribute('required') || el.required) return true;
   if (el.getAttribute('aria-required') === 'true') return true;
@@ -474,11 +480,11 @@ export async function harvestComboboxOptions(fields, searchQueries = new Map()) 
         const query = savedQuery || (isResidenceLabel(field.label) ? profileLocation : '') || '';
         // Search by city so provider formatting/abbreviations do not suppress
         // suggestions; retain every supplied region/country for final matching.
-        const locationField = isLeverLocation(element) || isCustomCombobox(element) && isResidenceLabel(field.label) || isResidenceLabel(field.label);
+        const locationField = isLeverLocation(element) || field.ats?.canonicalKey === 'location' || isResidenceLabel(field.label);
         const search = locationField ? query.split(',')[0].trim() : query;
         ownsSearch = setComboboxSearch(input, search);
         let options = (await waitForComboboxOptions(element, undefined, adapterQuery(field, query))).map(optionData);
-        if (query && isResidenceLabel(field.label)) options = options.filter(option => locationMatches(option.label, query));
+        if (query && locationField) options = options.filter(option => locationMatches(option.label, query));
         discovered.push(...options);
       }
       field.options = [...new Map(discovered.map(option => [JSON.stringify(option), option])).values()];
@@ -497,5 +503,5 @@ export async function harvestComboboxOptions(fields, searchQueries = new Map()) 
 }
 
 function adapterQuery(field, query) {
-  return field.ats?.adapter === 'workday' || isResidenceLabel(field.label) ? query : undefined;
+  return field.ats?.adapter === 'workday' || field.ats?.canonicalKey === 'location' || isResidenceLabel(field.label) ? query : undefined;
 }

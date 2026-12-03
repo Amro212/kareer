@@ -3,6 +3,7 @@ import { readComboboxSelection, optionKey, waitForComboboxSelection, findExactOp
 import { detectAdapter } from '../adapters/index.js';
 import { choiceValue } from './labels.js';
 import { readCheckboxQuestion } from '../adapters/application-fields.js';
+import { formatMonthDayYear } from './dates.js';
 
 export async function verifyField(field, expectedValue) {
   if (!field || !field.element) {
@@ -19,6 +20,12 @@ export async function verifyField(field, expectedValue) {
   }
 
   const expectedStr = String(expectedValue || '').trim().toLowerCase();
+  if (field.ats?.adapter === 'workable' && field.ats.dateFormat === 'MM/DD/YYYY') {
+    const actualValue = field.element.value;
+    const actual = formatMonthDayYear(actualValue);
+    const verified = Boolean(actual && (!expectedStr || actual === formatMonthDayYear(expectedStr)));
+    return { verified, actualValue, error: verified ? undefined : 'The date did not persist in the Workable input' };
+  }
   if (field.widget) {
     const actual = field.widget === 'ats-choice' ? readCheckboxQuestion(field) : detectAdapter().readChoice?.(field) || [];
     if (field.ats?.multiple) {

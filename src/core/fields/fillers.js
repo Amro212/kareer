@@ -7,6 +7,7 @@ import { optionKey, findExactOption, optionData, resolveComboboxParts, readCombo
 import { platform } from '../platform.js';
 import { detectAdapter } from '../adapters/index.js';
 import { fillCheckboxQuestion } from '../adapters/application-fields.js';
+import { formatMonthDayYear } from './dates.js';
 
 function setNativeInputValue(element, value) {
   try {
@@ -83,6 +84,37 @@ export function fillTextInput(element, value) {
   }
   dispatchEventSequence(element, ['input', 'change']);
   return true;
+}
+
+function fillWorkableDate(element, value) {
+  const formatted = formatMonthDayYear(value);
+  if (!formatted || element.disabled || element.readOnly) return false;
+  const { KeyboardEvent, InputEvent, Event } = element.ownerDocument.defaultView;
+  try {
+    if (element.value === formatted) return true;
+    element.focus();
+    element.select();
+    // Workable's mask tracks the key before accepting each digit. The mask
+    // adds separators itself as it processes the synchronous input events.
+    let replace = true;
+    for (const digit of formatted.replaceAll('/', '')) {
+      const code = digit.charCodeAt(0);
+      const key = { key: digit, code: `Digit${digit}`, keyCode: code, which: code, bubbles: true, cancelable: true };
+      element.dispatchEvent(new KeyboardEvent('keydown', key));
+      element.dispatchEvent(new KeyboardEvent('keypress', key));
+      const next = (replace ? '' : element.value) + digit;
+      setNativeInputValue(element, next);
+      element.setSelectionRange(next.length, next.length);
+      element.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: digit }));
+      element.dispatchEvent(new KeyboardEvent('keyup', key));
+      replace = false;
+    }
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+    return element.value === formatted;
+  } finally {
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+    element.blur();
+  }
 }
 
 export function fillTextarea(element, value) {
@@ -233,6 +265,10 @@ export function fillRadioGroup(elements, targetValue) {
   }
 
   if (matchedRadio) {
+    if (detectAdapter().id === 'workable') {
+      if (!matchedRadio.checked) matchedRadio.click();
+      return matchedRadio.checked;
+    }
     try {
       matchedRadio.focus();
     } catch {}
@@ -288,8 +324,10 @@ export async function fillCombobox(element, targetValue, knownOptions) {
     await openCombobox(element);
     if (!ownsSearch()) return false;
     input = resolveComboboxParts(element).input;
-    const location = isLeverLocation(element) || isPlacesLocation(element) || known && isResidenceLabel(extractLabel(element));
-    ownsSearch = setComboboxSearch(input, location ? target.split(',')[0].trim() : ['workday', 'smartrecruiters'].includes(detectAdapter().id) && input ? (detectAdapter().searchQuery?.(element, target) || target) : '');
+    const adapter = detectAdapter();
+    const metadata = adapter.fieldMetadata?.(element);
+    const location = isLeverLocation(element) || isPlacesLocation(element) || known && (metadata?.ats?.canonicalKey === 'location' || isResidenceLabel(extractLabel(element)));
+    ownsSearch = setComboboxSearch(input, location ? target.split(',')[0].trim() : ['workday', 'smartrecruiters'].includes(adapter.id) && input ? (adapter.searchQuery?.(element, target) || target) : '');
     let options = await waitForComboboxOptions(element, undefined, location || detectAdapter().id === 'workday' ? target : undefined);
     if (!ownsSearch()) return false;
     let match = findExactOption(options.map(option => ({ ...optionData(option), element: option })), target, element);
@@ -381,6 +419,7 @@ export async function fillFileInput(element, selectedDocument) {
     }
   }
   const delivered = element.files?.[0]?.name === stored.name;
+  if (delivered) detectAdapter().recordUpload?.(element, stored.name);
   try { element.focus(); } catch {}
   dispatchEventSequence(element, ['input', 'change']);
   const attached = element.files?.[0];
@@ -392,6 +431,7 @@ export async function fillFileInput(element, selectedDocument) {
 
 export async function fillField(field, targetValue) {
   if (!field || !field.element) return false;
+  if (field.ats?.adapter === 'workable' && field.ats.dateFormat === 'MM/DD/YYYY') return fillWorkableDate(field.element, targetValue);
   if (field.widget === 'workday-choice') return detectAdapter().fillChoice(field, targetValue, { checkbox: fillCheckbox }) === true;
   if (field.widget === 'ats-choice') return fillCheckboxQuestion(field, targetValue, {checkbox:fillCheckbox});
   if (['select', 'radio'].includes(field.type)) {
