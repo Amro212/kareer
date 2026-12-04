@@ -6,7 +6,7 @@ import { APP_VERSION } from '../../../core/constants.js';
 import { previewPdf, setupPdfWorker } from './import.js';
 import { createMaterialEditor } from './editor.js';
 import { editorSections, rewriteText } from './editor-model.js';
-import { documentLayout } from './layout.js';
+import { defaultDocumentFont, documentFonts, documentLayout } from './layout.js';
 import { MaterialAutosave } from './autosave.js';
 import { formatContactRuns } from './document-format.js';
 import { renderApplicationLibrary } from './library.js';
@@ -56,6 +56,9 @@ function paintTypography() {
 function setTypography(layout) {
   const { font, size, spacing } = documentLayout(kind, layout);
   const letter = kind === 'coverLetter';
+  const defaultFont = defaultDocumentFont(kind);
+  $('document-font').replaceChildren(new Option(`${defaultFont} (default)`, ''),
+    ...documentFonts.filter(family => family !== defaultFont).map(family => new Option(family)));
   $('document-font').value = font;
   $('document-size').replaceChildren(...(letter ? [11, 12, 13, 14] : [9, 10, 11, 12, 13])
     .map(value => new Option(`${value} pt`, value)));
@@ -87,7 +90,6 @@ function showView(view) {
   $('view-prepare').setAttribute('aria-expanded', String(view === 'prepare'));
   $('editor-actions').hidden = !selected || view !== 'edit';
   $('view-edit').hidden = view !== 'prepare' || !selected;
-  $('document-actions').open = false;
   $('delete-document').textContent = `Delete ${labelForKind()}`;
   $('prepare-regeneration').textContent = `Regenerate ${labelForKind()}`;
   updateApplicationActions();
@@ -107,7 +109,6 @@ function showWorkspace() {
 function showLibrary(focus = true) {
   $('materials-library').hidden = false;
   $('application-workspace').hidden = true;
-  $('download-menu').close();
   const url = new URL(location.href);
   url.searchParams.set('view', 'library');
   history.replaceState(null, '', url);
@@ -152,7 +153,7 @@ async function newApplication() {
 function setBusy(value) {
   busy = value;
   for (const control of document.querySelectorAll('#prepare-panel button, #prepare-panel input, #prepare-panel textarea, #prepare-panel select, .tabs button, #view-prepare, #view-edit, #new-job, #start-new-application, #materials-home, #back-to-library, #delete-document, #application-list button, #application-search')) control.disabled = value;
-  for (const control of document.querySelectorAll('#editor-actions button, #restore-application, .library-controls button, #prepare-panel textarea, #prepare-panel input, #prepare-panel select')) control.disabled = value;
+  for (const control of document.querySelectorAll('#editor-actions button, #edit-mode, #proof-toggle, #restore-application, .library-controls button, #prepare-panel textarea, #prepare-panel input, #prepare-panel select')) control.disabled = value;
   for (const control of document.querySelectorAll('.workspace-actions summary')) {
     control.tabIndex = value ? -1 : 0;
     control.setAttribute('aria-disabled', String(value));
@@ -181,8 +182,8 @@ function saveState(state, error) {
   const label = { saving: 'Saving…', draft: 'Saved locally · preparing downloads', compiling: 'Preparing downloads…', saved: 'Saved locally', error: 'Save needs attention' }[state];
   $('document-status').textContent = selected ? label : '';
   $('document-status').className = state === 'error' ? 'status-error' : state === 'saved' || state === 'draft' ? 'status-saved' : 'status-unsaved';
-  $('preview-status').textContent = state === 'saved' ? 'Current export · exact page breaks' : 'Last completed export · updating after edits';
-  if (state === 'error') $('preview-status').textContent = 'Last completed export · latest edits need an update';
+  $('preview-status').textContent = state === 'saved' ? '' : 'Showing the last completed PDF while the export updates.';
+  if (state === 'error') $('preview-status').textContent = 'Showing the last completed PDF. Save your edits to update it.';
   if (selected) updatePages();
   $('discard-draft').hidden = state !== 'error';
   if (state === 'saved' && saveErrorFeedback && $('feedback').textContent === saveErrorFeedback) {
@@ -208,7 +209,6 @@ function updatePages() {
   const count = `${selected.pages} page${selected.pages === 1 ? '' : 's'}`;
   const current = exportState === 'saved';
   $('export-page-count').textContent = current ? `PDF · ${count}` : `Last PDF · ${count} · ${exportState === 'error' ? 'needs update' : 'updating'}`;
-  $('page-count').textContent = count + (current ? '' : ' · last export');
   const overflow = kind === 'resume' && selected.pages > Number($('page-target').value);
   $('overflow-status').hidden = !overflow;
   $('overflow-status').textContent = `${current ? 'PDF' : 'Last PDF'}: ${selected.pages} pages · Your ${$('page-target').value}-page target is exceeded. Shorten the text or choose two pages in Prepare. All text is preserved.`;
@@ -216,12 +216,13 @@ function updatePages() {
 function resizeProof() {
   const container = $('pdf-preview');
   if (!proof || !container.clientWidth) return;
+  const zoom = $('proof-zoom').value;
   for (const figure of container.querySelectorAll('.pdf-page')) {
     const canvas = figure.querySelector('canvas');
-    const width = $('proof-zoom').value === 'page'
-      ? Math.min(container.clientWidth, Math.max(120, container.clientHeight - 44) * canvas.width / canvas.height)
-      : container.clientWidth;
+    const fitted = Math.min(container.clientWidth, Math.max(120, container.clientHeight - 44) * canvas.width / canvas.height);
+    const width = zoom === 'actual' ? 816 : zoom === 'page' ? fitted : container.clientWidth;
     figure.style.width = `${width}px`;
+    figure.style.maxWidth = zoom === 'actual' ? 'none' : '';
   }
 }
 async function renderProof() {
@@ -234,14 +235,15 @@ async function renderProof() {
   }
   finally { if (version === previewVersion) $('pdf-preview').setAttribute('aria-busy', 'false'); }
 }
-async function toggleProof() {
-  proof = !proof;
+async function setProof(next) {
+  if (proof === next) return;
+  proof = next;
+  $('editor-layout').classList.toggle('showing-proof', proof);
   $('proof-toggle').setAttribute('aria-pressed', String(proof));
-  $('proof-toggle').textContent = proof ? (isArchived() ? 'Back to document' : 'Back to editing') : 'PDF proof';
+  $('edit-mode').setAttribute('aria-pressed', String(!proof));
   $('proof-panel').hidden = !proof; $('editor-section').hidden = proof;
   $('editor-zoom-control').hidden = proof; $('proof-zoom-control').hidden = !proof;
   $('undo').hidden = proof; $('redo').hidden = proof;
-  $('canvas-hint').textContent = proof ? 'Exact PDF layout' : 'Click text to edit';
   if (proof) {
     // Show the last good export while the latest edits compile; never call it current.
     await renderProof();
@@ -280,7 +282,7 @@ function paintOutline(model) {
   for (const section of editorSections(model).filter(s => ids.includes(s.id))) {
     const button = document.createElement('button'); button.className = 'secondary'; button.dataset.editorSection = section.id; button.textContent = section.label; button.title = section.label;
     if (section.category && section.category !== section.label) { const small = document.createElement('small'); small.textContent = section.category; button.append(small); }
-    button.onclick = () => { if (proof) void toggleProof(); documentEditor.focusSection(section.id); activeSection(section.id); };
+    button.onclick = () => { if (proof) void setProof(false); documentEditor.focusSection(section.id); activeSection(section.id); };
     $('editor-sections').append(button);
   }
   if (current && ids.includes(current)) activeSection(current);
@@ -312,7 +314,9 @@ async function renderDocument(record) {
   else url.searchParams.delete('application');
   url.searchParams.delete('view');
   history.replaceState(null, '', url);
-  $('proof-toggle').setAttribute('aria-pressed', 'false'); $('proof-toggle').textContent = 'PDF proof';
+  $('editor-layout').classList.remove('showing-proof');
+  $('proof-toggle').setAttribute('aria-pressed', 'false'); $('edit-mode').setAttribute('aria-pressed', 'true');
+  $('preview-status').textContent = '';
   $('proof-panel').hidden = true; $('editor-section').hidden = false;
   $('editor-zoom-control').hidden = false; $('proof-zoom-control').hidden = true;
   $('undo').hidden = false; $('redo').hidden = false;
@@ -565,9 +569,9 @@ async function rewriteSection(id) {
 }
 async function download(format) {
   if (!selected) return;
-  $('download-menu').close();
   const coordinator = autosave;
-  $('download-toggle').disabled = true;
+  const buttons = document.querySelectorAll('[data-download]');
+  for (const button of buttons) button.disabled = true;
   try {
     let record = coordinator ? await coordinator.flush() : selected;
     // If typing continued during compilation, finish that version before downloading.
@@ -576,7 +580,7 @@ async function download(format) {
     const file = record.files[format], url = URL.createObjectURL(new Blob([file.buffer], { type: file.type }));
     const link = document.createElement('a'); link.href = url; link.download = file.name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000); feedback(`Downloaded ${file.name}`);
-  } finally { $('download-toggle').disabled = false; }
+  } finally { for (const button of buttons) button.disabled = busy; }
 }
 async function init() {
   $('workspace-version').textContent = `Kareer v${APP_VERSION}`;
@@ -636,30 +640,11 @@ function bindActions() {
   $('proof-zoom').onchange = resizeProof; new ResizeObserver(resizeProof).observe($('pdf-preview'));
   $('undo').onclick = () => { documentEditor?.editor.chain().focus().undo().run(); updateHistory(); };
   $('redo').onclick = () => { documentEditor?.editor.chain().focus().redo().run(); updateHistory(); };
-  $('proof-toggle').onclick = action(toggleProof);
+  $('proof-toggle').onclick = action(() => setProof(true));
+  $('edit-mode').onclick = action(() => setProof(false));
   $('save-document').onclick = action(async () => { await autosave?.flush(); feedback('Changes saved. The next Autofill uses this version.'); });
   $('discard-draft').onclick = action(discardDraft);
   $('cancel-rewrite').onclick = action(() => request('cancelRewrite', { id: selected.id }));
-  // A nonmodal native dialog escapes scrolling containers and works on the
-  // project's Chrome 110 / Firefox 115 targets, before popover API support.
-  $('download-toggle').onclick = () => {
-    const menu = $('download-menu');
-    if (menu.open) { menu.close(); return; }
-    const rect = $('download-toggle').getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(rect.right - 174, innerWidth - 182))}px`;
-    menu.style.top = `${Math.min(rect.bottom + 6, innerHeight - 100)}px`;
-    menu.show(); $('download-toggle').setAttribute('aria-expanded', 'true'); menu.querySelector('button').focus();
-  };
-  $('download-menu').onclose = () => $('download-toggle').setAttribute('aria-expanded', 'false');
-  $('download-menu').onkeydown = event => {
-    const buttons = [...$('download-menu').querySelectorAll('button')], index = buttons.indexOf(document.activeElement);
-    if (event.key === 'Escape') { event.preventDefault(); $('download-menu').close(); $('download-toggle').focus(); }
-    else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-      event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
-      buttons[next].focus();
-    }
-  };
-  document.addEventListener('click', event => { if ($('download-menu').open && !$('download-menu').contains(event.target) && !$('download-toggle').contains(event.target)) $('download-menu').close(); });
   for (const button of document.querySelectorAll('[data-download]')) button.onclick = action(() => download(button.dataset.download));
   for (const tabs of document.querySelectorAll('[role="tablist"]')) tabs.onkeydown = event => {
     const buttons = [...tabs.querySelectorAll('[role="tab"]')], index = buttons.indexOf(document.activeElement);
@@ -705,8 +690,6 @@ function bindActions() {
   });
   $('delete-document').onclick = action(async () => {
     if (!selected || busy || isArchived()) return;
-    $('document-actions').open = false;
-    $('document-actions').querySelector('summary').focus();
     setBusy(true);
     let deleted = false;
     try {
@@ -725,6 +708,7 @@ function bindActions() {
       autosave?.resume();
       setBusy(false);
       if (deleted) $('generate').focus();
+      else $('delete-document').focus();
     }
   });
 }

@@ -133,7 +133,7 @@ test('opening old saved letters upgrades actual preview and PDF/Word downloads',
   await expect(workspace.locator('.paper-letter p').nth(1)).toHaveText('I supported 10 services.');
   await workspace.locator('#pdf-preview').screenshot({ path: testInfo.outputPath('migrated-letter-preview.png') });
   for (const format of ['pdf', 'docx']) {
-    const download = workspace.waitForEvent('download'); await workspace.locator('#download-toggle').click(); await workspace.locator(`[data-download="${format}"]`).click();
+    const download = workspace.waitForEvent('download'); await workspace.locator(`[data-download="${format}"]`).click();
     const data = fs.readFileSync(await (await download).path());
     if (format === 'pdf') await assertPdf(data, 'coverLetter'); else await assertWord(data, 'coverLetter');
   }

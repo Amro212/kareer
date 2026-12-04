@@ -1,19 +1,55 @@
 import pdfMake from 'pdfmake/build/pdfmake.js';
-import fonts from './fonts/vfs.json' with { type: 'json' };
+import embeddedFonts from './fonts/vfs.json' with { type: 'json' };
 import { Document, Packer, Paragraph, TextRun, Header, TabStopType, BorderStyle, ExternalHyperlink } from 'docx';
 import { DOCX_TYPE, validateMaterial } from '../../../core/materials-model.js';
-import { documentLayout } from './layout.js';
+import { additionalFontSources, defaultDocumentFont, documentLayout } from './layout.js';
 import { formatContactRuns, formatRightLink, skillsAreCategorized } from './document-format.js';
 
 // Bump when document formatting changes so saved bytes cannot retain an older template.
 export const MATERIAL_TEMPLATE_VERSION = 9;
 
+const fonts = { ...embeddedFonts };
 pdfMake.addVirtualFileSystem(fonts);
 const fontFaces = {
   'CMU Serif': { normal: 'cmunrm.ttf', bold: 'cmunbx.ttf', italics: 'cmunti.ttf', bolditalics: 'cmunbi.ttf' },
   Charter: { normal: 'Charter Regular.ttf', bold: 'Charter Bold.ttf', italics: 'Charter Italic.ttf', bolditalics: 'Charter Bold Italic.ttf' },
 };
+for (const [family, sources] of Object.entries(additionalFontSources)) {
+  fontFaces[family] = Object.fromEntries(Object.entries(sources).map(([style, source]) => [style, source.split('/').at(-1)]));
+}
 pdfMake.setFonts(fontFaces);
+
+async function readFont(source, name) {
+  const runtime = globalThis.browser?.runtime || globalThis.chrome?.runtime;
+  if (runtime?.getURL) {
+    const response = await fetch(runtime.getURL(`materials/fonts/${name}`));
+    if (!response.ok) throw new Error(`Could not load document font ${name}.`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  const filesystem = 'node:fs/promises', modules = 'node:module';
+  const [{ readFile }, { createRequire }] = await Promise.all([import(filesystem), import(modules)]);
+  return readFile(createRequire(`${process.cwd()}/package.json`).resolve(source));
+}
+
+const loadedFamilies = new Map();
+function loadFontFamily(family) {
+  if (!Object.hasOwn(additionalFontSources, family)) return;
+  if (!loadedFamilies.has(family)) {
+    const pending = Promise.all(Object.entries(additionalFontSources[family]).map(async ([style, source]) => {
+      const filename = fontFaces[family][style];
+      const bytes = await readFont(source, filename);
+      let data = '';
+      for (let i = 0; i < bytes.length; i += 32768) data += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return [filename, btoa(data)];
+    })).then(entries => {
+      const files = Object.fromEntries(entries);
+      Object.assign(fonts, files);
+      pdfMake.addVirtualFileSystem(files);
+    }).catch(error => { loadedFamilies.delete(family); throw error; });
+    loadedFamilies.set(family, pending);
+  }
+  return loadedFamilies.get(family);
+}
 
 const resumeStyles = {
   name: { fontSize: 25, bold: true, alignment: 'center', fontFeatures: ['smcp'], margin: [0, 0, 0, 1] },
@@ -58,7 +94,7 @@ function typography(model, layout) {
       margin: [left, top * spacing, right, bottom * spacing],
     }];
   }));
-  return { font: font || (letter ? 'Charter' : 'CMU Serif'), styles, size };
+  return { font: font || defaultDocumentFont(model.kind), styles, size };
 }
 
 
@@ -113,6 +149,7 @@ function blocks(model, job) {
 export async function makePdf(model, job, layout) {
   const letter = model.kind === 'coverLetter', margins = letter ? letterMargins : resumeMargins;
   const { font, styles, size } = typography(model, layout);
+  await loadFontFamily(font);
   const projectLinks = new Map();
   const content = blocks(model, job).flatMap(block => {
     const projectId = block.style === 'title' && typeof block.text?.link === 'string' ? `project-link-${projectLinks.size}` : null;

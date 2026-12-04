@@ -30,7 +30,7 @@ async function setup(kr, kind = 'resume') {
 }
 async function downloaded(page, format) {
   const pending = page.waitForEvent('download');
-  await page.locator('#download-toggle').click(); await page.locator(`[data-download="${format}"]`).click();
+  await page.locator(`[data-download="${format}"]`).click();
   return fs.readFileSync(await (await pending).path());
 }
 async function pdfText(bytes) {
@@ -60,7 +60,7 @@ test('continuous document edits autosave, survive reload, retain history, and ex
   await page.reload(); await expect(page.locator('#resume-summary')).toHaveText('Current inline summary.');
   await page.locator('#proof-toggle').click(); await expect(page.locator('#pdf-preview canvas')).toHaveCount(1);
   await expect(page.locator('#pdf-preview')).toHaveAttribute('aria-busy', 'false');
-  await page.locator('#proof-toggle').click(); await expect(page.locator('[data-editable-section="work"]')).toHaveText('Edited production API achievement.');
+  await page.locator('#edit-mode').click(); await expect(page.locator('[data-editable-section="work"]')).toHaveText('Edited production API achievement.');
   expect((await message(page, 'get', { id: meta.id })).model.sections.find(s => s.id === 'work').title).toBe('Software Engineer');
   expect(errors).toEqual([]);
 });

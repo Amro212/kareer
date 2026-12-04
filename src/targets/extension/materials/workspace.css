@@ -287,18 +287,6 @@ textarea {
   margin: 0 0 24px;
   padding: 16px 0;
 }
-.writing-settings summary {
-  cursor: pointer;
-  color: var(--kr-text-2);
-  font-size: 12px;
-}
-.writing-settings summary span {
-  margin-left: 8px;
-  font-size: 11px;
-}
-.writing-settings[open] summary {
-  margin-bottom: 20px;
-}
 .writing-settings label:last-child {
   margin-bottom: 0;
 }
@@ -660,26 +648,6 @@ textarea {
   gap: 10px;
   color: var(--kr-text-2);
 }
-#download-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-}
-#download-menu {
-  padding: 6px;
-  background: var(--kr-bg-2);
-  border: 1px solid var(--kr-line-strong);
-  border-radius: 6px;
-  color: var(--kr-text-1);
-  margin: 0;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
-}
-#download-menu button {
-  display: block;
-  width: 160px;
-  text-align: left;
-  border-color: transparent;
-}
 .empty-state {
   padding: 60px 36px;
   max-width: 65ch;
@@ -891,10 +859,6 @@ summary:focus-visible {
 .workspace-back svg { width: 14px; height: 14px; }
 .materials .workspace-toolbar { padding: 16px 32px 0; border-bottom: 1px solid var(--kr-line); }
 .materials .document-header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; min-height: 64px; padding-bottom: 12px; }
-.materials .role-heading { flex: 1; min-width: 0; margin: 0; font: inherit; }
-.materials .role-button { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; border: 0; background: transparent; color: var(--kr-text-1); padding: 2px 4px; margin-left: -4px; text-align: left; }
-.materials .role-button:hover { background: transparent; }
-.materials .role-button:hover #job-heading { text-decoration: underline; text-underline-offset: 4px; }
 .materials #view-edit { flex: 0 0 auto; }
 .materials #job-heading { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
 .materials #company-heading { margin-top: 6px; font-size: 13px; font-weight: 400; }
@@ -1059,7 +1023,6 @@ summary:focus-visible {
 @font-face { font-family: 'Material Charter'; src: url('fonts/Charter Italic.ttf') format('truetype'); font-style: italic; font-display: swap; }
 @font-face { font-family: 'Material Charter'; src: url('fonts/Charter Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
 @font-face { font-family: 'Material Charter'; src: url('fonts/Charter Bold Italic.ttf') format('truetype'); font-weight: 700; font-style: italic; font-display: swap; }
-#download-menu { position: fixed; width: 174px; }
 
 .workspace-actions { position: relative; justify-self: end; }
 .workspace-actions summary { display: list-item; cursor: pointer; white-space: nowrap; font-size: 13px; padding: 8px 10px; border: 1px solid var(--kr-line); border-radius: var(--kr-radius-xs); }
@@ -1070,10 +1033,6 @@ summary:focus-visible {
 #archived-context { margin-bottom: 10px; }
 .document-paper[data-font="CMU Serif"] { font-family: "Material CMU", serif; }
 .document-paper[data-font="Charter"] { font-family: "Material Charter", serif; }
-.document-layout { min-width: 156px; padding: 8px 12px; }
-.typography-legend { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-.document-layout label { font-size: 12px; }
-@media (max-width: 760px) { #typography-actions .document-layout { position: fixed; inset: auto 16px 16px; z-index: 20; } }
 .document-layout > div { display: grid; gap: 4px; }
 .document-layout select { padding: 5px 8px; }
 #replacement-dialog { width: min(840px, calc(100% - 32px)); }
@@ -1085,3 +1044,110 @@ summary:focus-visible {
 .replacement-accessible-text summary { cursor: pointer; }
 #replacement-text { max-height: 24vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 @media (max-width: 760px) { .application-row .workspace-actions { justify-self: start; } .application-row .workspace-actions-panel { inset-inline: 0 auto; } }
+
+/* Application workspace */
+.materials .workspace-toolbar { background: var(--kr-bg-1); }
+.materials .document-header { justify-content: space-between; align-items: flex-start; gap: 12px 24px; }
+.workspace-identity { flex: 1; min-width: 0; }
+.materials .workspace-back { min-height: 32px; font-size: 14px; color: var(--kr-text-2); }
+.materials #job-heading { margin-top: 3px; font-size: 28px; overflow-wrap: anywhere; }
+.materials #company-heading { font-size: 15px; margin-top: 4px; overflow-wrap: anywhere; }
+.materials #company-heading:empty, #preview-status:empty, .workspace-toolbar > .feedback:empty { display: none; }
+.workspace-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 4px 0 12px; }
+.workspace-navigation button, .materials .workspace-navigation .tabs button { min-height: 38px; font-size: 14px; }
+#view-prepare[aria-expanded="true"], .canvas-modes button[aria-pressed="true"] { background: var(--kr-bg-2); color: var(--kr-text-1); border-color: var(--kr-line-strong); }
+
+.materials .prepare-content { width: 100%; max-width: 1480px; padding: 40px clamp(24px, 4vw, 64px); }
+.materials .prepare-heading { margin-bottom: 28px; }
+.materials .prepare-heading h2 { font-size: 32px; line-height: 1.15; }
+.materials .prepare-grid { grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); gap: clamp(24px, 4vw, 64px); align-items: start; }
+.materials .prepare-context { display: block; min-width: 0; }
+.materials .job-inputs, .materials .writing-settings { min-width: 0; }
+.materials .job-inputs h3, .materials .writing-settings h3 { font-size: 19px; margin-bottom: 20px; }
+.materials .job-inputs label, .materials .writing-settings label { font-size: 14px; }
+.materials .job-inputs input, .materials .job-inputs textarea,
+.materials .writing-settings select, .materials .writing-settings textarea { font-size: 16px; line-height: 1.5; }
+.materials #job-description { min-height: 300px; resize: vertical; }
+.materials .writing-settings { margin: 0; padding: 24px; border: 1px solid var(--kr-line); border-radius: 12px; background: var(--kr-bg-1); }
+.writing-options { display: grid; gap: 12px; margin-bottom: 16px; }
+.writing-options > label { margin-bottom: 0; }
+.writing-options select { width: 100%; }
+.materials .generate-actions { margin-top: 20px; }
+.materials .generate-actions button, #save-application { min-height: 42px; font-size: 14px; }
+.materials .generation-note { font-size: 14px; line-height: 1.5; }
+.materials #save-application { margin-top: 18px; }
+.materials .profile-source { border: 0; padding: 20px 0 0; margin: 0; }
+.materials .profile-source h3 { font-size: 15px; }
+.materials .profile-source p, .materials .profile-source a { font-size: 14px; }
+
+.materials .edit-layout { grid-template-columns: minmax(154px, 210px) minmax(0, 1fr) minmax(235px, 300px); grid-template-rows: minmax(0, 1fr); }
+.materials .edit-layout.showing-proof { grid-template-columns: minmax(0, 1fr) minmax(235px, 300px); }
+.edit-layout.showing-proof .document-outline { display: none; }
+.materials .document-outline { background: var(--kr-bg-1); }
+.materials .document-outline > h3 { font-size: 14px; }
+.materials #editor-sections button { font-size: 13px; }
+.materials #editor-sections button[aria-current="true"] { box-shadow: none; border-left-color: transparent; }
+.materials .canvas-toolbar { min-height: 58px; height: auto; gap: 12px; flex-wrap: wrap; padding: 9px 20px; border-bottom: 1px solid var(--kr-line); background: var(--kr-bg-1); }
+.canvas-modes { display: flex; gap: 4px; }
+.canvas-modes button, .materials .zoom-label { font-size: 13px; }
+.materials .canvas-toolbar select { min-height: 34px; }
+.materials .document-stage { background: var(--kr-bg-2); }
+.materials .canvas-scroll { padding-top: 24px; }
+.materials .preview { padding: 12px 20px; }
+#pdf-preview { max-width: 920px; }
+#pdf-preview canvas { border: 0; box-shadow: 0 4px 16px rgba(0, 0, 0, .1); }
+#preview-status { margin: 4px 0 10px; font-size: 14px; }
+#editor-actions.document-controls { min-width: 0; min-height: 0; margin: 0; overflow: auto; background: var(--kr-bg-1); border-left: 1px solid var(--kr-line); }
+.document-controls > section { padding: 22px 20px; }
+.document-controls > section + section { border-top: 1px solid var(--kr-line); }
+.document-controls h3 { margin: 0 0 12px; font-size: 16px; }
+.control-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.control-heading h3 { margin: 0; }
+.document-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; padding: 0; min-width: 0; border: 0; }
+.document-layout > label, #document-font { grid-column: 1 / -1; }
+.document-layout label { font-size: 13px; margin-bottom: 0; }
+.document-layout select { width: 100%; margin: 0; min-height: 37px; font-size: 14px; }
+.export-status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 14px; }
+.materials #export-page-count, .materials #document-status { font-size: 13px; max-width: none; }
+.export-buttons, .document-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+#editor-actions.document-controls button { min-height: 38px; padding: 7px 10px; font-size: 13px; }
+.document-buttons button { text-align: left; }
+
+@media (max-width: 1050px) {
+  .materials .prepare-content { padding: 32px 24px; }
+  .materials .prepare-grid { grid-template-columns: minmax(0, 1.6fr) minmax(270px, 1fr); gap: 24px; }
+  .materials .edit-layout, .materials .edit-layout.showing-proof { grid-template-columns: minmax(0, 1fr) 245px; grid-template-rows: auto minmax(0, 1fr); }
+  .materials .edit-layout.showing-proof { grid-template-rows: minmax(0, 1fr); }
+  .materials .document-outline { grid-column: 1 / -1; border: 0; border-bottom: 1px solid var(--kr-line); }
+}
+@media (max-width: 760px) {
+  .materials .workspace-toolbar { padding-inline: 16px; }
+  .materials #job-heading { font-size: 22px; }
+  .materials .document-header { gap: 10px; align-items: start; }
+  #start-new-application { font-size: 12px; white-space: nowrap; }
+  .workspace-navigation { gap: 5px 8px; }
+  .workspace-navigation button, .materials .workspace-navigation .tabs button { padding: 7px 8px; font-size: 13px; }
+  .materials .prepare-content { padding: 24px 16px; }
+  .materials .prepare-heading h2 { font-size: 25px; }
+  .materials .prepare-grid { grid-template-columns: minmax(0, 1fr); }
+  .materials #job-description { min-height: 215px; }
+  .materials .writing-settings { padding: 18px; }
+  .materials #edit-panel { overflow-y: auto; }
+  .materials .edit-layout, .materials .edit-layout.showing-proof { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .materials .document-stage { height: min(70dvh, 620px); }
+  .materials .canvas-toolbar { padding: 8px 12px; gap: 6px; }
+  #editor-actions.document-controls { overflow: visible; border: 0; border-top: 1px solid var(--kr-line); }
+  .document-controls > section { padding: 18px 16px; }
+}
+
+@font-face { font-family: "Roboto"; src: url("fonts/Roboto-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Roboto"; src: url("fonts/Roboto-Medium.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Roboto"; src: url("fonts/Roboto-Italic.ttf") format("truetype"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Roboto"; src: url("fonts/Roboto-MediumItalic.ttf") format("truetype"); font-style: italic; font-weight: 700; font-display: swap; }
+.document-paper[data-font="Roboto"] { font-family: "Roboto", sans-serif; }
+@font-face { font-family: "Liberation Sans"; src: url("fonts/LiberationSans-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Liberation Sans"; src: url("fonts/LiberationSans-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Liberation Sans"; src: url("fonts/LiberationSans-Italic.ttf") format("truetype"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Liberation Sans"; src: url("fonts/LiberationSans-BoldItalic.ttf") format("truetype"); font-style: italic; font-weight: 700; font-display: swap; }
+.document-paper[data-font="Liberation Sans"] { font-family: "Liberation Sans", sans-serif; }
+.workspace-identity #job-heading { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

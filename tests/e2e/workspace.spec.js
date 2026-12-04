@@ -240,7 +240,8 @@ test('workspace layouts fit desktop, compact and narrow widths; keyboard focus a
   }
   await page.locator('#new-job').click();
   await expect(page.locator('#job-title')).toBeFocused();
-  expect(await page.locator('#job-description').evaluate(el => el.getBoundingClientRect().height)).toBe(160);
+  expect(await page.locator('#job-description').evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(215);
+  await expect(page.getByLabel('Writing instructions')).toBeVisible();
 });
 
 test('empty Profile, validation, skill edits and Cancel keep an honest overview', async ({ kr }) => {

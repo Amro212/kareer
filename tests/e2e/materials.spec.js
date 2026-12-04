@@ -128,7 +128,6 @@ test('workspace tabs retain drafts and downloads save the current section edits'
   await workspace.locator('#resume-summary').fill('My current unsaved summary.');
   await expect(workspace.locator('#document-status')).toContainText('Saving');
   await workspace.locator('#view-prepare').click();
-  await workspace.locator('.writing-settings summary').click();
   await workspace.locator('#instructions').fill('Emphasize observability.');
   await workspace.locator('#view-edit').click();
   await expect(workspace.locator('#draft-dialog')).not.toBeVisible();
@@ -136,7 +135,7 @@ test('workspace tabs retain drafts and downloads save the current section edits'
   await workspace.locator('[data-editor-section="work1"]').click();
   await workspace.locator('[data-section="0"]').fill('My current edited API achievement.');
   await expect(workspace.locator('.material-section:visible')).toHaveCount(3);
-  const downloadPromise = workspace.waitForEvent('download'); await workspace.locator('#download-toggle').click(); await workspace.locator('[data-download="pdf"]').click();
+  const downloadPromise = workspace.waitForEvent('download'); await workspace.locator('[data-download="pdf"]').click();
   const download = await downloadPromise;
   const text = await pdfText(fs.readFileSync(await download.path()));
   expect(text).toContain('My current unsaved summary.'); expect(text).toContain('My current edited API achievement.');
@@ -144,7 +143,12 @@ test('workspace tabs retain drafts and downloads save the current section edits'
   await expect(workspace.locator('#instructions')).toHaveValue('Emphasize observability.');
   await expect(workspace.locator('[data-section="0"]')).toBeVisible();
   await expect(workspace.locator('#pdf-preview')).toHaveAttribute('aria-busy', 'false');
-  const toolbar = await workspace.locator('#editor-actions').boundingBox(); expect(toolbar.y).toBeLessThan(170);
+  const [canvas, controls] = await Promise.all([
+    workspace.locator('.document-stage').boundingBox(), workspace.locator('#editor-actions').boundingBox(),
+  ]);
+  expect(controls.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - 1);
+  await expect(workspace.getByRole('button', { name: 'Download Word' })).toBeVisible();
+  await expect(workspace.getByLabel('Body size')).toBeVisible();
   await workspace.screenshot({ path: testInfo.outputPath('workspace-desktop.png'), fullPage: true });
   await workspace.setViewportSize({ width: 1280, height: 850 });
   await workspace.screenshot({ path: testInfo.outputPath('workspace-laptop.png'), fullPage: true });
@@ -182,9 +186,9 @@ test('document switches persist drafts automatically and concurrent saves retain
   await expect(workspace.locator('#tab-resume')).toHaveAttribute('aria-selected', 'true');
   await expect(workspace.locator('#resume-summary')).toHaveText('Keep my newer typing.');
   let downloads = 0; workspace.on('download', () => downloads++);
-  await workspace.locator('#download-toggle').click(); await workspace.locator('[data-download="pdf"]').click();
+  await workspace.locator('[data-download="pdf"]').click();
   await expect(workspace.locator('#feedback')).toContainText('newer document');
-  await expect(workspace.locator('#download-toggle')).toBeEnabled(); expect(downloads).toBe(0);
+  await expect(workspace.locator('[data-download="pdf"]')).toBeEnabled(); expect(downloads).toBe(0);
   await workspace.locator('#discard-draft').click();
   await expect(workspace.locator('#resume-summary')).toHaveText('Concurrent saved edit.');
 });
@@ -258,7 +262,7 @@ test('PDF counts distinguish pending edits and proof fits and labels every expor
   try { pages = (await loading.promise).numPages; } finally { await loading.destroy(); }
   expect(pages).toBeGreaterThan(1);
   expect(record.pages).toBe(pages);
-  await expect(workspace.locator('#page-count')).toHaveText(`${pages} pages`);
+  await expect(workspace.locator('#export-page-count')).toHaveText(`PDF · ${pages} pages`);
   await expect(workspace.locator('#pdf-preview')).toHaveAttribute('aria-busy', 'false');
   await expect(workspace.locator('.pdf-page')).toHaveCount(pages);
   await expect(workspace.locator('.pdf-page figcaption')).toHaveText(Array.from({ length: pages }, (_, i) => `Page ${i + 1} of ${pages}`));
@@ -280,10 +284,10 @@ test('PDF counts distinguish pending edits and proof fits and labels every expor
   await workspace.locator('#proof-zoom').selectOption('width');
   await expect.poll(async () => (await workspace.locator('.pdf-page').first().boundingBox()).width).toBeGreaterThan(fitted.width);
   const downloadPromise = workspace.waitForEvent('download');
-  await workspace.locator('#download-toggle').click(); await workspace.locator('[data-download="pdf"]').click();
+  await workspace.locator('[data-download="pdf"]').click();
   const download = await downloadPromise;
   expect(fs.readFileSync(await download.path())).toEqual(Buffer.from(record.files.pdf.data, 'base64'));
-  await workspace.locator('#proof-toggle').click();
+  await workspace.locator('#edit-mode').click();
   await expect(workspace.locator('#export-page-count')).toHaveText(`PDF · ${pages} pages`);
   await expect(workspace.locator('#zoom')).toBeVisible();
 });
@@ -389,7 +393,7 @@ test('panel generation activates separate documents for the next Autofill and ex
   await workspace.locator('#proof-toggle').click();
   await expect(workspace.locator('#pdf-preview canvas')).toHaveCount(1);
   const downloadPromise = workspace.waitForEvent('download');
-  await workspace.locator('#download-toggle').click(); await workspace.locator('[data-download="docx"]').click();
+  await workspace.locator('[data-download="docx"]').click();
   await expect(workspace.locator('#feedback')).toContainText('Downloaded');
   const downloaded = await downloadPromise;
   const word = await mammoth.extractRawText({ buffer: fs.readFileSync(await downloaded.path()) });
@@ -434,7 +438,6 @@ test('panel generation activates separate documents for the next Autofill and ex
   await workspace.locator('[data-rewrite="section:work1"]').click();
   await expect(workspace.locator('#feedback')).toContainText('Rewrite applied', { timeout: 45000 });
   await expect(workspace.locator('#resume-summary')).toHaveText('Engineer focused on dependable APIs.');
-  await workspace.getByText('Document actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Delete resume' }).click();
   await workspace.getByRole('dialog').getByRole('button', { name: 'Delete resume' }).click();
   await expect(workspace.locator('#feedback')).toContainText('Resume deleted');
@@ -729,14 +732,13 @@ test('save, discard, archive, restore, and delete in the application workspace',
   }, { sessionId, archived: archivedSnapshot.archived });
   await workspace.getByRole('button', { name: 'Archived', exact: true }).click();
   await workspace.getByRole('button', { name: 'Saved role', exact: true }).click();
-  await expect(workspace.getByRole('button', { name: 'Download' })).toBeVisible();
+  await expect(workspace.getByRole('button', { name: 'Download PDF' })).toBeVisible();
   await workspace.getByRole('button', { name: 'Restore application' }).click();
   await expect(workspace.getByText('Document actions')).toBeVisible();
   const restoredSession = await message(workspace, 'session', { sessionId });
   expect(restoredSession.materialsArchived).toBe(false);
   expect(restoredSession.materialRefs.coverLetter.id).toBe(record.id);
   expect((await message(workspace, 'snapshot', { sessionId, persistRun: true })).records.coverLetter.id).toBe(record.id);
-  await workspace.getByText('Document actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Delete cover letter' }).click();
   await workspace.getByRole('dialog').getByRole('button', { name: 'Delete cover letter' }).click();
   await expect(workspace.locator('#feedback')).toHaveText('Cover letter deleted.');
@@ -748,7 +750,6 @@ test('save, discard, archive, restore, and delete in the application workspace',
   await workspace.getByRole('button', { name: 'Tailor resume' }).click();
   await expect(workspace.getByText('Document actions')).toBeVisible();
   const [resume] = await message(workspace, 'list');
-  await workspace.getByText('Document actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Regenerate resume' }).click();
   await workspace.getByRole('button', { name: 'Regenerate resume' }).click();
   await workspace.getByRole('button', { name: 'Discard result' }).click();
@@ -762,16 +763,18 @@ test('save, discard, archive, restore, and delete in the application workspace',
   expect((await message(workspace, 'snapshot', { sessionId })).records).toEqual({});
 });
 
-test('typography saves to both export formats and carries through the rendered regeneration preview', async ({ kr }) => {
+test('typography saves to both export formats and carries through the rendered regeneration preview', async ({ kr }, testInfo) => {
   await kr.seed({ profile: PROFILE });
   kr.openrouter.handler = materialResponse;
   const page = await kr.context.newPage();
   await page.goto(`chrome-extension://${kr.extensionId}/materials/index.html?kind=resume`);
+  await page.getByLabel('Job title').fill('Backend Software Engineer');
+  await page.getByLabel('Company').fill('Acme');
   await page.getByLabel('Job description').fill('Build JavaScript APIs.');
   await page.getByRole('button', { name: 'Tailor resume' }).click();
   await expect(page.locator('#feedback')).toContainText('Ready');
-  await page.getByText('Typography', { exact: true }).click();
-  await page.getByLabel('Font', { exact: true }).selectOption('Charter');
+  await expect(page.locator('#document-font option')).toHaveText(['CMU Serif (default)', 'Charter', 'Roboto', 'Liberation Sans']);
+  await page.getByLabel('Font', { exact: true }).selectOption('Roboto');
   await page.getByLabel('Body size').selectOption('12');
   await page.getByLabel('Spacing', { exact: true }).selectOption('1.3');
   await expect(page.locator('#document-paper')).toHaveCSS('font-size', '16px');
@@ -781,7 +784,7 @@ test('typography saves to both export formats and carries through the rendered r
 
   const [meta] = await message(page, 'list');
   const saved = await message(page, 'get', { id: meta.id });
-  expect(saved.options.layout).toEqual({ font: 'Charter', size: 12, spacing: 1.3 });
+  expect(saved.options.layout).toEqual({ font: 'Roboto', size: 12, spacing: 1.3 });
   const loading = getDocument({ data: Uint8Array.from(Buffer.from(saved.files.pdf.data, 'base64')),
     fontExtraProperties: true, isEvalSupported: false, useWasm: false });
   try {
@@ -791,32 +794,47 @@ test('typography saves to both export formats and carries through the rendered r
     const { items } = await sheet.getTextContent();
     const summary = items.find(item => item.str.includes('Engineer building reliable APIs.'));
     expect(summary.height).toBeCloseTo(12);
-    expect(sheet.commonObjs.get(summary.fontName).name).toContain('Charter');
+    expect(sheet.commonObjs.get(summary.fontName).name).toContain('Roboto');
   } finally { await loading.destroy(); }
   const { default: JSZip } = await import('jszip');
   const word = await JSZip.loadAsync(Buffer.from(saved.files.docx.data, 'base64'));
   const xml = await word.file('word/document.xml').async('string');
-  expect(xml).toContain('Charter');
+  expect(xml).toContain('Roboto');
   expect(xml).toContain('w:sz w:val="24"');
   expect(xml).toContain('w:line="374"');
 
   await page.reload();
-  await page.getByText('Typography', { exact: true }).click();
-  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Charter');
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Roboto');
   await expect(page.getByLabel('Body size')).toHaveValue('12');
   await expect(page.getByLabel('Spacing', { exact: true })).toHaveValue('1.3');
+  await page.setViewportSize({ width: 2200, height: 1160 });
+  await page.locator('#proof-toggle').click();
+  await expect(page.locator('#pdf-preview canvas')).toHaveCount(saved.pages);
+  await page.screenshot({ path: testInfo.outputPath('proof-desktop.png') });
   await page.locator('#view-prepare').click();
+  await expect(page.getByLabel('Writing instructions')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('prepare-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 950 });
+  const [jobDetails, writing] = await Promise.all([
+    page.locator('.job-inputs').boundingBox(), page.locator('.writing-settings').boundingBox(),
+  ]);
+  expect(writing.y).toBeGreaterThanOrEqual(jobDetails.y + jobDetails.height);
+  await page.screenshot({ path: testInfo.outputPath('prepare-mobile.png') });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'Regenerate resume' }).click();
   const review = page.getByRole('dialog', { name: 'Review regenerated document' });
   await expect(review.locator('canvas')).toHaveCount(saved.pages);
   expect((await message(page, 'get', { id: meta.id })).revision).toBe(saved.revision);
   await review.getByRole('button', { name: 'Replace saved document' }).click();
   await expect(review).toBeHidden();
-  await page.getByText('Typography', { exact: true }).click();
   await expect(page.getByLabel('Body size')).toHaveValue('12');
   const replaced = await message(page, 'get', { id: meta.id });
   expect(replaced.revision).not.toBe(saved.revision);
   expect(replaced.options.layout).toEqual(saved.options.layout);
+  await page.getByLabel('Font', { exact: true }).selectOption('Liberation Sans');
+  await page.getByRole('button', { name: 'Save now' }).click();
+  await expect(page.locator('#feedback')).toContainText('Changes saved');
+  expect((await message(page, 'get', { id: meta.id })).options.layout.font).toBe('Liberation Sans');
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(page.getByLabel('Body size')).toHaveValue('9');
 });

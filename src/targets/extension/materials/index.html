@@ -28,34 +28,17 @@
       <div id="application-workspace" class="application-workspace" hidden>
       <div class="workspace-toolbar">
         <div class="document-header">
-          <button class="workspace-back" id="back-to-library" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>All applications</button>
-          <h1 class="role-heading"><button class="role-button" id="view-prepare" type="button" aria-expanded="true" aria-controls="prepare-panel" title="Job details"><span id="job-heading">Prepare for a job</span><span id="company-heading" class="muted"></span></button></h1>
-          <button class="secondary" id="view-edit" type="button" aria-controls="edit-panel" hidden>Back to document</button>
-          <button class="workspace-back" id="start-new-application" type="button">New application</button>
-          <div class="tabs" role="tablist" aria-label="Document type"><button id="tab-resume" role="tab" aria-selected="true" aria-controls="document-workspace">Resume</button><button id="tab-coverLetter" role="tab" aria-selected="false" aria-controls="document-workspace" tabindex="-1">Cover letter</button></div>
-          <div class="actions" id="editor-actions" hidden>
-            <button class="secondary" id="save-document" title="Retry saving or prepare downloads now">Save now</button>
-            <button class="secondary" id="discard-draft" hidden>Discard draft</button>
-            <span id="export-page-count" role="status" aria-live="polite"></span>
-            <span id="document-status" role="status" aria-live="polite"></span>
-            <button class="secondary" id="proof-toggle" aria-pressed="false">PDF proof</button>
-            <button id="download-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="download-menu">Download <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-            <dialog id="download-menu" aria-label="Download format"><button class="secondary" data-download="pdf">Download PDF</button><button class="secondary" data-download="docx">Download Word</button></dialog>
-            <details class="workspace-actions" id="typography-actions">
-              <summary class="secondary">Typography</summary>
-              <fieldset id="document-layout" class="document-layout workspace-actions-panel">
-                <legend class="typography-legend">Document typography</legend>
-                <div><label for="document-font">Font</label><select id="document-font"><option value="">Template default</option><option>CMU Serif</option><option>Charter</option></select></div>
-                <div><label for="document-size">Body size</label><select id="document-size"></select></div>
-                <div><label for="document-spacing">Spacing</label><select id="document-spacing"><option value="1">Standard</option><option value="1.15">Relaxed</option><option value="1.3">Roomy</option></select></div>
-                <button class="secondary" id="reset-document-layout" type="button">Reset</button>
-              </fieldset>
-            </details>
-            <details class="workspace-actions" id="document-actions">
-              <summary class="secondary">Document actions</summary>
-              <div class="workspace-actions-panel"><button class="secondary danger" id="delete-document" type="button">Delete document</button><button class="secondary" id="prepare-regeneration" type="button">Regenerate document</button></div>
-            </details>
+          <div class="workspace-identity">
+            <button class="workspace-back" id="back-to-library" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>All applications</button>
+            <h1 id="job-heading">Prepare for a job</h1>
+            <p id="company-heading" class="muted"></p>
           </div>
+          <button class="secondary" id="start-new-application" type="button">New application</button>
+        </div>
+        <div class="workspace-navigation">
+          <button class="secondary" id="view-prepare" type="button" aria-expanded="true" aria-controls="prepare-panel">Job details</button>
+          <div class="tabs" role="tablist" aria-label="Document type"><button id="tab-resume" role="tab" aria-selected="true" aria-controls="document-workspace">Resume</button><button id="tab-coverLetter" role="tab" aria-selected="false" aria-controls="document-workspace" tabindex="-1">Cover letter</button></div>
+          <button class="secondary" id="view-edit" type="button" aria-controls="edit-panel" hidden>Open document</button>
         </div>
         <p id="archived-context" class="muted" hidden>This application is archived. Restore it to edit or use its tailored documents in Autofill. <button class="secondary" id="restore-application">Restore application</button></p>
         <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
@@ -63,17 +46,24 @@
       <div id="document-workspace">
         <section id="prepare-panel" aria-label="Job details">
           <div class="prepare-content">
-            <div class="prepare-heading"><h2>Prepare your application</h2><p class="muted">Add the role. We’ll use your profile to shape the draft.</p></div>
+            <div class="prepare-heading"><h2>Prepare your application</h2></div>
             <div class="prepare-grid">
-              <div class="job-inputs">
+              <section class="job-inputs" aria-labelledby="job-details-heading">
+                <h3 id="job-details-heading">Job details</h3>
                 <div class="fields"><label>Job title<input id="job-title" placeholder="Software Engineer"></label><label>Company<input id="job-company" placeholder="Company name"></label></div>
-                <label class="description-label">Job description<textarea id="job-description" rows="6" placeholder="Paste the role, responsibilities, and requirements…"></textarea></label>
-                <div class="prepare-bottom"><label id="page-control">Resume length<select id="page-target"><option value="1">One page</option><option value="2">Two pages</option></select></label><label id="length-control" hidden>Letter length<select id="length"><option value="short">Short · 150–200 words</option><option value="standard" selected>Standard · 250–350 words</option><option value="detailed">Detailed · 400–500 words</option></select></label></div>
-                <details class="writing-settings"><summary>Writing preferences <span class="muted">Optional</span></summary><label id="tone-control" hidden>Tone<select id="tone"><option value="professional">Professional</option><option value="warm">Warm</option><option value="direct">Direct</option></select></label><label>Writing instructions<textarea id="instructions" rows="3" placeholder="Emphasize my API work; use straightforward language…"></textarea></label></details>
-                <div class="generate-actions actions"><button id="generate">Tailor resume</button><button class="secondary" id="cancel" hidden>Cancel</button><button class="secondary" id="save-application" type="button">Save application</button></div>
-                <p class="muted generation-note" id="generation-cost"></p>
-              </div>
-              <aside class="prepare-context"><div class="profile-source"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><h3>Source: your profile</h3><p class="muted">Your experience, education, projects, skills, and notes ground every document.</p><p id="profile-summary" class="profile-summary"></p><a href="../options/index.html#profile" target="_blank" rel="noopener noreferrer">Review profile <span aria-hidden="true">→</span></a></div><div class="prepare-explanation"><h3>From role to ready</h3><p class="muted">Generate a tailored draft, edit directly on the document, then download a PDF or Word file.</p><p class="muted">Edits save locally as you work.</p></div></aside>
+                <label class="description-label">Job description<textarea id="job-description" rows="12" placeholder="Paste the role, responsibilities, and requirements…"></textarea></label>
+                <button class="secondary" id="save-application" type="button">Save application</button>
+              </section>
+              <aside class="prepare-context">
+                <section class="writing-settings" aria-labelledby="writing-heading">
+                  <h3 id="writing-heading">Writing preferences</h3>
+                  <div class="writing-options"><label id="page-control">Resume length<select id="page-target"><option value="1">One page</option><option value="2">Two pages</option></select></label><label id="length-control" hidden>Letter length<select id="length"><option value="short">Short · 150–200 words</option><option value="standard" selected>Standard · 250–350 words</option><option value="detailed">Detailed · 400–500 words</option></select></label><label id="tone-control" hidden>Tone<select id="tone"><option value="professional">Professional</option><option value="warm">Warm</option><option value="direct">Direct</option></select></label></div>
+                  <label>Writing instructions <span class="muted">(optional)</span><textarea id="instructions" rows="4" placeholder="Emphasize my API work and use straightforward language."></textarea></label>
+                  <div class="generate-actions actions"><button id="generate">Tailor resume</button><button class="secondary" id="cancel" hidden>Cancel</button></div>
+                  <p class="muted generation-note" id="generation-cost"></p>
+                </section>
+                <div class="profile-source"><h3>Profile used for this draft</h3><p id="profile-summary" class="profile-summary"></p><a href="../options/index.html#profile" target="_blank" rel="noopener noreferrer">Review profile</a></div>
+              </aside>
             </div>
           </div>
         </section>
@@ -82,12 +72,36 @@
           <div class="edit-layout" id="editor-layout" hidden>
             <aside class="document-outline"><h3>In this document</h3><nav id="editor-sections" aria-label="Document sections"></nav><p class="muted outline-note">Update profile facts, then regenerate to use them.</p><a href="../options/index.html#profile" target="_blank" rel="noopener noreferrer">Edit profile facts</a></aside>
             <div class="document-stage">
-              <div class="canvas-toolbar"><div class="actions"><button class="secondary icon-button" id="undo" aria-label="Undo" title="Undo (Ctrl/⌘ Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14"/></svg></button><button class="secondary icon-button" id="redo" aria-label="Redo" title="Redo (Ctrl/⌘ Shift Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9h-9a7 7 0 0 0 0 14"/></svg></button><span class="toolbar-rule"></span><span id="canvas-hint" class="muted">Click text to edit</span></div><label class="zoom-label" id="editor-zoom-control">Zoom<select id="zoom"><option value="fit">Fit width</option><option value="0.8">80%</option><option value="1">100%</option><option value="1.2">120%</option></select></label><label class="zoom-label" id="proof-zoom-control" hidden>Zoom<select id="proof-zoom"><option value="page">Fit page</option><option value="width">Fit width</option></select></label></div>
+              <div class="canvas-toolbar"><div class="actions"><div class="canvas-modes" role="group" aria-label="Document view"><button class="secondary" id="edit-mode" type="button" aria-pressed="true">Edit</button><button class="secondary" id="proof-toggle" type="button" aria-pressed="false">PDF proof</button></div><button class="secondary icon-button" id="undo" aria-label="Undo" title="Undo (Ctrl/⌘ Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14"/></svg></button><button class="secondary icon-button" id="redo" aria-label="Redo" title="Redo (Ctrl/⌘ Shift Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9h-9a7 7 0 0 0 0 14"/></svg></button></div><label class="zoom-label" id="editor-zoom-control">Zoom<select id="zoom"><option value="fit">Fit width</option><option value="0.8">80%</option><option value="1">100%</option><option value="1.2">120%</option></select></label><label class="zoom-label" id="proof-zoom-control" hidden>Zoom<select id="proof-zoom"><option value="page">Fit page</option><option value="width">Fit width</option><option value="actual">Actual size</option></select></label></div>
               <p id="overflow-status" class="overflow-status" role="status" hidden></p>
               <div id="rewrite-status" class="rewrite-status" hidden><span role="status">Rewriting selected text… You can keep editing.</span><button class="secondary" id="cancel-rewrite">Cancel rewrite</button></div>
-              <div id="editor-section" class="canvas-scroll"><div class="paper-frame" id="paper-frame"><article id="document-paper" class="document-paper"><header id="paper-header" contenteditable="false"></header><div id="letter-context" contenteditable="false" hidden></div><div id="document-editor"></div></article></div><p class="canvas-caption muted">Document layout · Use PDF proof to check exact page breaks.</p></div>
-              <aside class="preview" id="proof-panel" hidden><div class="section-heading"><h3>PDF proof</h3><span id="page-count" class="muted"></span></div><p id="preview-status" class="muted">Current export</p><div id="pdf-preview"></div></aside>
+              <div id="editor-section" class="canvas-scroll"><div class="paper-frame" id="paper-frame"><article id="document-paper" class="document-paper"><header id="paper-header" contenteditable="false"></header><div id="letter-context" contenteditable="false" hidden></div><div id="document-editor"></div></article></div></div>
+              <aside class="preview" id="proof-panel" hidden><p id="preview-status" class="muted" role="status"></p><div id="pdf-preview"></div></aside>
             </div>
+            <aside id="editor-actions" class="document-controls" aria-label="Document settings" hidden>
+              <section aria-labelledby="typography-heading" id="typography-actions">
+                <div class="control-heading"><h3 id="typography-heading">Typography</h3><button class="secondary" id="reset-document-layout" type="button">Reset</button></div>
+                <fieldset id="document-layout" class="document-layout" aria-labelledby="typography-heading">
+                  <label for="document-font">Font</label><select id="document-font"></select>
+                  <div><label for="document-size">Body size</label><select id="document-size"></select></div>
+                  <div><label for="document-spacing">Spacing</label><select id="document-spacing"><option value="1">Standard</option><option value="1.15">Relaxed</option><option value="1.3">Roomy</option></select></div>
+                </fieldset>
+              </section>
+              <section aria-labelledby="export-heading">
+                <h3 id="export-heading">Export</h3>
+                <div class="export-status"><span id="export-page-count" role="status" aria-live="polite"></span><span id="document-status" role="status" aria-live="polite"></span></div>
+                <div class="export-buttons"><button type="button" data-download="pdf">Download PDF</button><button class="secondary" type="button" data-download="docx">Download Word</button></div>
+              </section>
+              <section id="document-actions" aria-labelledby="document-actions-heading">
+                <h3 id="document-actions-heading">Document actions</h3>
+                <div class="document-buttons">
+                  <button class="secondary" id="save-document" type="button">Save now</button>
+                  <button class="secondary" id="discard-draft" type="button" hidden>Discard draft</button>
+                  <button class="secondary" id="prepare-regeneration" type="button">Regenerate document</button>
+                  <button class="secondary danger" id="delete-document" type="button">Delete document</button>
+                </div>
+              </section>
+            </aside>
           </div>
         </section>
       </div>
