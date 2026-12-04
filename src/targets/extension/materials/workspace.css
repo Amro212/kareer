@@ -672,6 +672,15 @@ dialog > p, #application-dialog-description {
 .danger {
   color: var(--kr-danger) !important;
 }
+#application-dialog-primary.destructive-confirmation {
+  background: #9a3412;
+  border-color: #9a3412;
+  color: #fffefa;
+}
+#application-dialog-primary.destructive-confirmation:hover {
+  background: #7c2d12;
+  border-color: #7c2d12;
+}
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,

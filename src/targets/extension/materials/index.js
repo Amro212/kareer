@@ -259,7 +259,7 @@ function paperHeader(model) {
   $('document-paper').classList.toggle('letter-paper', model.kind === 'coverLetter');
   const name = document.createElement('p'); name.className = 'paper-name'; name.textContent = model.name;
   const contact = document.createElement('p'); contact.className = 'paper-contact';
-  for (const run of formatContactRuns(model.contact)) {
+  for (const run of formatContactRuns(model.contact, model.contactFields)) {
     const el = document.createElement(run.link ? 'a' : 'span'); el.textContent = run.text;
     if (run.link) { el.href = run.link; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
     contact.append(el);
@@ -437,7 +437,7 @@ function applicationDialog({ title, description, primary, discard = false }) {
   $('application-dialog-title').textContent = title;
   $('application-dialog-description').textContent = description;
   $('application-dialog-primary').textContent = primary;
-  $('application-dialog-primary').className = primary.startsWith('Delete') ? 'danger' : '';
+  $('application-dialog-primary').className = primary.startsWith('Delete') ? 'destructive-confirmation' : '';
   $('application-dialog-discard').hidden = !discard;
   $('application-dialog-cancel').textContent = discard ? 'Keep editing' : 'Cancel';
   dialog.returnValue = '';

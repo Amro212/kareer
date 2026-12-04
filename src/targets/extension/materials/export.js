@@ -6,7 +6,7 @@ import { additionalFontSources, defaultDocumentFont, documentLayout } from './la
 import { formatContactRuns, formatRightLink, skillsAreCategorized } from './document-format.js';
 
 // Bump when document formatting changes so saved bytes cannot retain an older template.
-export const MATERIAL_TEMPLATE_VERSION = 9;
+export const MATERIAL_TEMPLATE_VERSION = 10;
 
 const fonts = { ...embeddedFonts };
 pdfMake.addVirtualFileSystem(fonts);
@@ -99,7 +99,7 @@ function typography(model, layout) {
 
 
 function blocks(model, job) {
-  const result = [{ text: model.name, style: 'name' }, { text: formatContactRuns(model.contact), style: 'contact' }];
+  const result = [{ text: model.name, style: 'name' }, { text: formatContactRuns(model.contact, model.contactFields), style: 'contact' }];
   if (model.kind === 'coverLetter') return [...result,
     { text: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), style: 'opening' },
     ...(job.company ? [{ text: job.company, style: 'opening' }] : []),

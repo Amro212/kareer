@@ -600,7 +600,7 @@ test('workspace preserves profile facts and saves editable documents beyond the 
   await workspace.locator('#job-title').fill('Engineer'); await workspace.locator('#job-description').fill('Build JavaScript APIs.');
   await workspace.locator('#generate').click(); await expect(workspace.locator('#feedback')).toContainText('Ready', { timeout: 45000 });
   await workspace.locator('#view-prepare').click();
-  await expect(workspace.locator('.profile-source')).toContainText('Source: your profile');
+  await expect(workspace.locator('.profile-source')).toContainText('Profile used for this draft');
   await expect(workspace.locator('#base-file, #base-text, #changes-section')).toHaveCount(0);
   await workspace.locator('#view-edit').click();
   expect((await kr.readStorage('kr:profile')).workExperiences[0].title).toBe('Engineer');

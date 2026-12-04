@@ -2,12 +2,13 @@ import { api } from '../shared/browser.js';
 import { readApiKey, updateStoredRecord, readAiStatus } from './storage.js';
 import { proxyAiRequest } from './ai.js';
 import { readStored, writeStored, removeStored, listStored, runFiles } from './documents.js';
-import { buildMaterialSource, validateMaterial, materialJobKey, mergeMaterialRewrite, MATERIAL_KINDS } from '../../../core/materials-model.js';
+import { buildMaterialSource, materialContactFields, validateMaterial, materialJobKey, mergeMaterialRewrite, MATERIAL_KINDS } from '../../../core/materials-model.js';
 import { DEFAULT_SETTINGS } from '../../../core/constants.js';
 import { materialWritingInstructions, parseModelJson } from '../../../core/ai-prompts.js';
 import { exportMaterial, makePdf, MATERIAL_TEMPLATE_VERSION } from '../materials/export.js';
 import { encodeMaterial, encodeDocument } from '../shared/binary.js';
 import { documentLayout } from '../materials/layout.js';
+import { recoverContactFields } from '../materials/document-format.js';
 import { editableModel } from '../materials/editor-model.js';
 
 const running = new Map();
@@ -87,9 +88,18 @@ function stampFiles(record) {
 async function readCurrentMaterial(id) {
   const record = await readStored(id);
   if (!record || record.templateVersion === MATERIAL_TEMPLATE_VERSION) return record;
-  const exported = await exportMaterial(record.model, record.job, record.options?.pageTarget || 1, { fit: false, layout: record.options?.layout });
-  const current = stampFiles({ ...record, ...exported, revision: crypto.randomUUID() });
-  await writeStored(id, current);
+  const profile = (await api.storage.local.get('kr:profile'))['kr:profile'];
+  const contactFields = record.model.contactFields ?? recoverContactFields(record.model.contact, materialContactFields(profile));
+  const model = { ...record.model, contactFields };
+  const exported = await exportMaterial(model, record.job, record.options?.pageTarget || 1, { fit: false, layout: record.options?.layout });
+  const current = stampFiles({ ...record, source: { ...record.source, contactFields }, ...exported, revision: crypto.randomUUID() });
+  const draftId = `draft:${id}`, draft = await readStored(draftId);
+  await runFiles('readwrite', store => {
+    store.put(current, id);
+    if (draft?.baseRevision === record.revision) {
+      store.put({ ...draft, baseRevision: current.revision, model: { ...draft.model, contactFields } }, draftId);
+    }
+  });
   return current;
 }
 
@@ -97,6 +107,9 @@ export { materialWritingInstructions };
 
 export async function writingRequest(input, system, signal) {
   const instructions = `Write in English. ${system}`;
+  const { contactFields: _fields, ...source } = input.source;
+  const { contactFields: _currentFields, ...currentDocument } = input.currentDocument || {};
+  input = { ...input, source, ...(input.currentDocument && { currentDocument }) };
   const status = await readAiStatus();
   if (status.mode === 'managed') {
     // The gateway rebuilds these instructions from the document kind; only the structured input is sent.

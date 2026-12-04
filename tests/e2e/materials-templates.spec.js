@@ -191,3 +191,86 @@ test('reading an old document during regeneration does not masquerade as concurr
   expect(current.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
   expect((await request(workspace, 'get', { id: old.id })).revision).toBe(current.revision);
 });
+
+test('contact labels follow profile fields in the editor, PDF, and Word', async ({ kr }) => {
+  const links = {
+    linkedin: ['LinkedIn', 'https://example.com/jordan-avery/linkedin'],
+    github: ['GitHub', 'https://example.com/jordan-avery/github'],
+    portfolio: ['Portfolio', 'https://example.com/jordan-avery'],
+    website: ['Website', 'https://example.com/jordan-avery'],
+    additionalUrl: ['Additional link', 'https://example.com/contact'],
+    twitter: ['Twitter', 'https://example.com/jordan-avery/twitter'],
+    behance: ['Behance', 'https://example.com/jordan-avery/behance'],
+    dribbble: ['Dribbble', 'https://example.com/jordan-avery/dribbble'],
+  };
+  const pairs = Object.values(links);
+  const profileLinks = Object.fromEntries(Object.entries(links).map(([key, [, value]]) => [key, value]));
+  await kr.seed({ profile: { ...profile, ...profileLinks } });
+  kr.openrouter.handler = body => {
+    const input = JSON.parse(body.messages.at(-1).content);
+    const output = input.kind === 'resume'
+      ? { summary: legacy.resume.summary, sections: [{ id: 'work1', bullets: legacy.resume.sections[0].bullets }] }
+      : { paragraphs: legacy.coverLetter.paragraphs };
+    return { choices: [{ message: { content: JSON.stringify(output) } }] };
+  };
+  const workspace = await kr.context.newPage();
+  const url = `chrome-extension://${kr.extensionId}/materials/index.html`;
+  await workspace.goto(`${url}?kind=resume`);
+  await expect(workspace.locator('#generate')).toBeEnabled();
+
+  async function checkLinks(record) {
+    await workspace.goto(`${url}?document=${encodeURIComponent(record.id)}`);
+    const anchors = workspace.locator('#paper-header a[href^="https://"]');
+    await expect(anchors).toHaveText(pairs.map(([label]) => label));
+    expect(await anchors.evaluateAll(nodes => nodes.map(node => [node.textContent, node.getAttribute('href')]))).toEqual(pairs);
+
+    const loading = getDocument({ data: bytes(record.files.pdf), isEvalSupported: false, useWasm: false });
+    try {
+      const sheet = await (await loading.promise).getPage(1);
+      const { items } = await sheet.getTextContent();
+      expect(items.map(item => item.str).join(' ')).toMatch(/LinkedIn.*GitHub.*Portfolio.*Website.*Additional link.*Twitter.*Behance.*Dribbble/);
+      const targets = (await sheet.getAnnotations()).map(annotation => annotation.url);
+      for (const [, destination] of pairs) expect(targets).toContain(destination);
+    } finally { await loading.destroy(); }
+
+    const zip = await JSZip.loadAsync(bytes(record.files.docx));
+    const part = record.kind === 'resume' ? 'document' : 'header1';
+    const xml = await zip.file(`word/${part}.xml`).async('string');
+    const relationships = await zip.file(`word/_rels/${part}.xml.rels`).async('string');
+    for (const [label, destination] of pairs) {
+      expect(xml).toContain(`>${label}<`);
+      expect(relationships).toContain(`Target="${destination}"`);
+    }
+  }
+
+  for (const kind of ['resume', 'coverLetter']) {
+    const job = { listingUrl: `https://example.com/jobs/new-${kind}`, title: 'Engineer', description: 'Build APIs.' };
+    const task = await request(workspace, 'start', { kind, job });
+    await expect.poll(async () => (await request(workspace, 'status', { id: task.id })).status).toBe('ready');
+    const fresh = await request(workspace, 'get', { id: task.documentId });
+    await checkLinks(fresh);
+
+    const legacyJob = { ...job, listingUrl: `https://example.com/jobs/old-${kind}` };
+    const old = await legacyRecord(kind, legacyJob);
+    const contact = [legacy.contact, ...pairs.map(([, destination]) => destination)].join(' · ');
+    await seedRecord(kr, { ...old, templateVersion: 9, model: { ...old.model, contact }, source: { ...old.source, contact } });
+    if (kind === 'resume') {
+      await request(workspace, 'putDraft', { id: old.id, revision: old.revision, pageTarget: 1, model: { ...old.model, summary: 'Unsaved draft wording.' } });
+    }
+    const migrated = await request(workspace, 'get', { id: old.id });
+    expect(migrated.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
+    if (kind === 'resume') {
+      expect(await request(workspace, 'getDraft', { id: old.id })).toMatchObject({
+        conflict: false, model: { summary: 'Unsaved draft wording.' },
+      });
+    }
+    await checkLinks(migrated);
+    await workspace.emulateMedia({ colorScheme: kind === 'resume' ? 'light' : 'dark' });
+    await workspace.locator('#delete-document').click();
+    const confirm = workspace.locator('#application-dialog-primary');
+    await expect(confirm).toHaveCSS('color', 'rgb(255, 254, 250)');
+    await expect(confirm).toHaveCSS('background-color', 'rgb(154, 52, 18)');
+    await workspace.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  }
+  expect(kr.openrouter.requests).toHaveLength(2);
+});
