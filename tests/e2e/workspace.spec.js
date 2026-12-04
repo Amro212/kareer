@@ -286,7 +286,7 @@ test('Profile and Materials startup failures have working retry controls', async
   await materials.addInitScript(() => {
     const send = chrome.runtime.sendMessage.bind(chrome.runtime);
     chrome.runtime.sendMessage = (message, callback) => {
-      if (message.type === 'kr:materials' && message.operation === 'list') {
+      if (message.type === 'kr:materials' && message.operation === 'listApplications') {
         chrome.runtime.sendMessage = send;
         callback({ error: 'Library temporarily unavailable.' });
       } else return send(message, callback);

@@ -172,11 +172,22 @@ test('reading an old document during regeneration does not masquerade as concurr
   await expect(workspace.locator('#generate')).toBeEnabled();
   const old = await legacyRecord('resume', { listingUrl: 'https://example.com/jobs/concurrent', title: 'Engineer', company: 'Acme', description: 'Build APIs.' });
   await seedRecord(kr, old);
-  const task = await request(workspace, 'start', { kind: 'resume', job: old.job });
+  const { applications: [application] } = await request(workspace, 'listApplications');
+  const task = await request(workspace, 'start', {
+    kind: 'resume', job: application.job, jobEdited: true, applicationRevision: application.revision,
+  });
   await expect.poll(() => kr.openrouter.requests.length).toBe(1);
-  await request(workspace, 'get', { id: old.id });
-  await expect.poll(async () => (await request(workspace, 'status', { id: task.id })).status, { timeout: 45000 }).not.toBe('running');
-  const finished = await request(workspace, 'status', { id: task.id }); expect(finished.status, finished.error).toBe('ready');
-  const current = await request(workspace, 'get', { id: old.id });
-  expect(current.model.summary).toBe('Updated wording for 10 services.'); expect(current.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
+  const duringGeneration = await request(workspace, 'get', { id: old.id });
+  expect(duringGeneration.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
+  await expect.poll(async () => (await request(workspace, 'status', { id: task.id })).status, { timeout: 45000 }).toBe('review');
+  const stillSaved = await request(workspace, 'get', { id: old.id });
+  expect(stillSaved.revision).toBe(duringGeneration.revision);
+  expect(stillSaved.model.summary).toBe(old.model.summary);
+  const candidate = await request(workspace, 'takeReview', { id: task.id });
+  const current = await request(workspace, 'replace', {
+    id: old.id, candidate, applicationRevision: application.revision,
+  });
+  expect(current.model.summary).toBe('Updated wording for 10 services.');
+  expect(current.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
+  expect((await request(workspace, 'get', { id: old.id })).revision).toBe(current.revision);
 });

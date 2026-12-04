@@ -440,7 +440,7 @@ export async function handleMaterials(operation, input = {}, sender = {}) {
       const application = await readStored(applicationId(session.job));
       return application?.archived
         ? { ...session, materialRefs: {}, materialTasks: {}, materialsArchived: true }
-        : { ...session, materialRefs: await availableRefs(session.job) };
+        : { ...session, materialRefs: await availableRefs(session.job), materialsArchived: false };
     }
     case 'save': {
       const previous = await readStored(input.id);

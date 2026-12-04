@@ -719,12 +719,22 @@ test('save, discard, archive, restore, and delete in the application workspace',
   await workspace.getByText('Application actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Archive application' }).click();
   await expect(workspace.getByRole('button', { name: 'Saved role', exact: true })).toHaveCount(0);
-  expect((await message(workspace, 'snapshot', { sessionId, resumeRun: true })).records).toEqual({});
+  const archivedSnapshot = await message(workspace, 'snapshot', { sessionId, resumeRun: true });
+  expect(archivedSnapshot.archived).toBe(true);
+  expect(archivedSnapshot.records).toEqual({});
+  await kr.worker.evaluate(async ({ sessionId, archived }) => {
+    const key = `kr:sessions:${sessionId}`;
+    const session = (await chrome.storage.local.get(key))[key];
+    await chrome.storage.local.set({ [key]: { ...session, materialsArchived: archived } });
+  }, { sessionId, archived: archivedSnapshot.archived });
   await workspace.getByRole('button', { name: 'Archived', exact: true }).click();
   await workspace.getByRole('button', { name: 'Saved role', exact: true }).click();
   await expect(workspace.getByRole('button', { name: 'Download' })).toBeVisible();
   await workspace.getByRole('button', { name: 'Restore application' }).click();
   await expect(workspace.getByText('Document actions')).toBeVisible();
+  const restoredSession = await message(workspace, 'session', { sessionId });
+  expect(restoredSession.materialsArchived).toBe(false);
+  expect(restoredSession.materialRefs.coverLetter.id).toBe(record.id);
   expect((await message(workspace, 'snapshot', { sessionId, persistRun: true })).records.coverLetter.id).toBe(record.id);
   await workspace.getByText('Document actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Delete cover letter' }).click();
