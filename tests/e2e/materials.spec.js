@@ -761,3 +761,62 @@ test('save, discard, archive, restore, and delete in the application workspace',
   expect(await message(workspace, 'listApplications')).toEqual({ applications: [], documents: [] });
   expect((await message(workspace, 'snapshot', { sessionId })).records).toEqual({});
 });
+
+test('typography saves to both export formats and carries through the rendered regeneration preview', async ({ kr }) => {
+  await kr.seed({ profile: PROFILE });
+  kr.openrouter.handler = materialResponse;
+  const page = await kr.context.newPage();
+  await page.goto(`chrome-extension://${kr.extensionId}/materials/index.html?kind=resume`);
+  await page.getByLabel('Job description').fill('Build JavaScript APIs.');
+  await page.getByRole('button', { name: 'Tailor resume' }).click();
+  await expect(page.locator('#feedback')).toContainText('Ready');
+  await page.getByText('Typography', { exact: true }).click();
+  await page.getByLabel('Font', { exact: true }).selectOption('Charter');
+  await page.getByLabel('Body size').selectOption('12');
+  await page.getByLabel('Spacing', { exact: true }).selectOption('1.3');
+  await expect(page.locator('#document-paper')).toHaveCSS('font-size', '16px');
+  await page.getByRole('button', { name: 'Save now' }).click();
+  await expect(page.locator('#feedback')).toContainText('Changes saved');
+  expect(kr.openrouter.requests).toHaveLength(1);
+
+  const [meta] = await message(page, 'list');
+  const saved = await message(page, 'get', { id: meta.id });
+  expect(saved.options.layout).toEqual({ font: 'Charter', size: 12, spacing: 1.3 });
+  const loading = getDocument({ data: Uint8Array.from(Buffer.from(saved.files.pdf.data, 'base64')),
+    fontExtraProperties: true, isEvalSupported: false, useWasm: false });
+  try {
+    const pdf = await loading.promise;
+    const sheet = await pdf.getPage(1);
+    await sheet.getOperatorList();
+    const { items } = await sheet.getTextContent();
+    const summary = items.find(item => item.str.includes('Engineer building reliable APIs.'));
+    expect(summary.height).toBeCloseTo(12);
+    expect(sheet.commonObjs.get(summary.fontName).name).toContain('Charter');
+  } finally { await loading.destroy(); }
+  const { default: JSZip } = await import('jszip');
+  const word = await JSZip.loadAsync(Buffer.from(saved.files.docx.data, 'base64'));
+  const xml = await word.file('word/document.xml').async('string');
+  expect(xml).toContain('Charter');
+  expect(xml).toContain('w:sz w:val="24"');
+  expect(xml).toContain('w:line="374"');
+
+  await page.reload();
+  await page.getByText('Typography', { exact: true }).click();
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Charter');
+  await expect(page.getByLabel('Body size')).toHaveValue('12');
+  await expect(page.getByLabel('Spacing', { exact: true })).toHaveValue('1.3');
+  await page.locator('#view-prepare').click();
+  await page.getByRole('button', { name: 'Regenerate resume' }).click();
+  const review = page.getByRole('dialog', { name: 'Review regenerated document' });
+  await expect(review.locator('canvas')).toHaveCount(saved.pages);
+  expect((await message(page, 'get', { id: meta.id })).revision).toBe(saved.revision);
+  await review.getByRole('button', { name: 'Replace saved document' }).click();
+  await expect(review).toBeHidden();
+  await page.getByText('Typography', { exact: true }).click();
+  await expect(page.getByLabel('Body size')).toHaveValue('12');
+  const replaced = await message(page, 'get', { id: meta.id });
+  expect(replaced.revision).not.toBe(saved.revision);
+  expect(replaced.options.layout).toEqual(saved.options.layout);
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page.getByLabel('Body size')).toHaveValue('9');
+});

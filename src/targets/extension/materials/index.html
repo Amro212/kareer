@@ -41,6 +41,16 @@
             <button class="secondary" id="proof-toggle" aria-pressed="false">PDF proof</button>
             <button id="download-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="download-menu">Download <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <dialog id="download-menu" aria-label="Download format"><button class="secondary" data-download="pdf">Download PDF</button><button class="secondary" data-download="docx">Download Word</button></dialog>
+            <details class="workspace-actions" id="typography-actions">
+              <summary class="secondary">Typography</summary>
+              <fieldset id="document-layout" class="document-layout workspace-actions-panel">
+                <legend class="typography-legend">Document typography</legend>
+                <div><label for="document-font">Font</label><select id="document-font"><option value="">Template default</option><option>CMU Serif</option><option>Charter</option></select></div>
+                <div><label for="document-size">Body size</label><select id="document-size"></select></div>
+                <div><label for="document-spacing">Spacing</label><select id="document-spacing"><option value="1">Standard</option><option value="1.15">Relaxed</option><option value="1.3">Roomy</option></select></div>
+                <button class="secondary" id="reset-document-layout" type="button">Reset</button>
+              </fieldset>
+            </details>
             <details class="workspace-actions" id="document-actions">
               <summary class="secondary">Document actions</summary>
               <div class="workspace-actions-panel"><button class="secondary danger" id="delete-document" type="button">Delete document</button><button class="secondary" id="prepare-regeneration" type="button">Regenerate document</button></div>
@@ -98,7 +108,8 @@
   <dialog id="replacement-dialog" aria-labelledby="replacement-title" aria-describedby="replacement-description">
     <h2 id="replacement-title">Review regenerated document</h2>
     <p id="replacement-description" class="muted">Leaving this review discards the result. Another run can use credits.</p>
-    <pre id="replacement-text" tabindex="0" aria-label="Regenerated document"></pre>
+    <div id="replacement-preview" tabindex="0" role="region" aria-label="Regenerated PDF" aria-busy="true"></div>
+    <details class="replacement-accessible-text"><summary>Read as text</summary><pre id="replacement-text"></pre></details>
     <p id="replacement-error" class="feedback error" role="alert"></p>
     <div class="actions">
       <button id="replace-document" autofocus>Replace saved document</button>

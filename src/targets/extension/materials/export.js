@@ -2,6 +2,7 @@ import pdfMake from 'pdfmake/build/pdfmake.js';
 import fonts from './fonts/vfs.json' with { type: 'json' };
 import { Document, Packer, Paragraph, TextRun, Header, TabStopType, BorderStyle, ExternalHyperlink } from 'docx';
 import { DOCX_TYPE, validateMaterial } from '../../../core/materials-model.js';
+import { documentLayout } from './layout.js';
 import { formatContactRuns, formatRightLink, skillsAreCategorized } from './document-format.js';
 
 // Bump when document formatting changes so saved bytes cannot retain an older template.
@@ -42,6 +43,22 @@ function letterLayout(model) {
     body: { ...letterStyles.body, lineHeight, margin: [0, 0, 0, gap] },
     closing: { ...letterStyles.closing, lineHeight: 1.2, margin: [0, 4, 0, 0] },
   };
+}
+
+function typography(model, layout) {
+  const letter = model.kind === 'coverLetter';
+  const { font, size, spacing } = documentLayout(model.kind, layout);
+  const offset = size - (letter ? 12 : 9);
+  const defaults = letter ? letterLayout(model) : resumeStyles;
+  const styles = Object.fromEntries(Object.entries(defaults).map(([key, style]) => {
+    if (key === 'name' || key === 'contact') return [key, style];
+    const [left, top, right, bottom] = style.margin;
+    return [key, {
+      ...style, fontSize: style.fontSize + offset, lineHeight: (style.lineHeight || 1) * spacing,
+      margin: [left, top * spacing, right, bottom * spacing],
+    }];
+  }));
+  return { font: font || (letter ? 'Charter' : 'CMU Serif'), styles, size };
 }
 
 
@@ -93,8 +110,9 @@ function blocks(model, job) {
   return result;
 }
 
-async function makePdf(model, job) {
+export async function makePdf(model, job, layout) {
   const letter = model.kind === 'coverLetter', margins = letter ? letterMargins : resumeMargins;
+  const { font, styles, size } = typography(model, layout);
   const projectLinks = new Map();
   const content = blocks(model, job).flatMap(block => {
     const projectId = block.style === 'title' && typeof block.text?.link === 'string' ? `project-link-${projectLinks.size}` : null;
@@ -115,8 +133,8 @@ async function makePdf(model, job) {
     return [block];
   });
   const definition = { pageSize: 'LETTER', pageMargins: margins,
-    defaultStyle: { font: letter ? 'Charter' : 'CMU Serif', fontSize: letter ? 12 : 9, lineHeight: 1, color: '#000000' },
-    styles: letter ? letterLayout(model) : resumeStyles,
+    defaultStyle: { font, fontSize: size, lineHeight: 1, color: '#000000' },
+    styles,
     ...(letter ? {
       background: { canvas: [{ type: 'rect', x: 0, y: 0, w: 612, h: 93.6, color: '#e1e1e1' }] },
       header: { stack: content.slice(0, 2), margin: [72, 23, 72, 0] },
@@ -149,9 +167,10 @@ async function makePdf(model, job) {
   return { buffer: Uint8Array.from(buffer).buffer, pages };
 }
 
-function docxDocument(model, job) {
-  const letter = model.kind === 'coverLetter', styles = letter ? letterLayout(model) : resumeStyles;
-  const margins = letter ? letterMargins : resumeMargins, font = letter ? 'Charter' : 'CMU Serif';
+function docxDocument(model, job, layout) {
+  const letter = model.kind === 'coverLetter';
+  const { font, styles, size } = typography(model, layout);
+  const margins = letter ? letterMargins : resumeMargins;
   const width = 612 - margins[0] - margins[2];
   const paragraphs = [];
   for (const block of blocks(model, job)) {
@@ -164,7 +183,7 @@ function docxDocument(model, job) {
           : new TextRun({ ...run, text: item.text })),
         alignment: style.alignment,
         indent: { left: Math.round((style.margin[0] || 0) * 20), firstLine: (block.leadingIndent || 0) * 20 },
-        spacing: { before: style.margin[1] * 20, after: (style.margin[3] + (block.style === 'section' ? 2 : 0)) * 20, line: letter ? Math.round((style.lineHeight || 1) * 240) : Math.round(style.fontSize * 1.2 * 20), lineRule: letter ? 'auto' : 'exact' },
+        spacing: { before: Math.round(style.margin[1] * 20), after: Math.round((style.margin[3] + (block.style === 'section' ? 2 : 0)) * 20), line: letter ? Math.round((style.lineHeight || 1) * 240) : Math.round(style.fontSize * 1.2 * (style.lineHeight || 1) * 20), lineRule: letter ? 'auto' : 'exact' },
         ...(letter && ['name', 'contact'].includes(block.style) ? { shading: { fill: 'E1E1E1' } } : {}),
       }));
       continue;
@@ -180,7 +199,7 @@ function docxDocument(model, job) {
       alignment: style.alignment,
       tabStops: block.right ? [{ type: TabStopType.RIGHT, position: Math.round(width * 20) }] : [],
       indent: { left: Math.round((style.margin[0] || 0) * 20), firstLine: (block.leadingIndent || 0) * 20 },
-      spacing: { before: style.margin[1] * 20, after: (style.margin[3] + (block.style === 'section' ? 2 : 0)) * 20, line: letter ? Math.round((style.lineHeight || 1) * 240) : Math.round(style.fontSize * 1.2 * 20), lineRule: letter ? 'auto' : 'exact' },
+      spacing: { before: Math.round(style.margin[1] * 20), after: Math.round((style.margin[3] + (block.style === 'section' ? 2 : 0)) * 20), line: letter ? Math.round((style.lineHeight || 1) * 240) : Math.round(style.fontSize * 1.2 * (style.lineHeight || 1) * 20), lineRule: letter ? 'auto' : 'exact' },
       keepLines: letter && block.style === 'closing',
       keepNext: ['section', 'title', 'facts'].includes(block.style),
       ...(block.style === 'section' ? { border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: '000000', space: 1 } } } : {}),
@@ -190,18 +209,18 @@ function docxDocument(model, job) {
   const faces = fontFaces[font], bytes = file => Uint8Array.from(atob(fonts[file]), ch => ch.charCodeAt(0));
   return new Document({ creator: model.name,
     fonts: [{ name: font, data: bytes(faces.normal), bold: bytes(faces.bold), italic: bytes(faces.italics), boldItalic: bytes(faces.bolditalics) }],
-    styles: { default: { document: { run: { font, size: letter ? 24 : 18 } } } },
+    styles: { default: { document: { run: { font, size: size * 2 } } } },
     sections: [{ properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: Math.round(margins[1] * 20), bottom: Math.round(margins[3] * 20), left: Math.round(margins[0] * 20), right: Math.round(margins[2] * 20), header: 460 } } },
       ...(letter ? { headers: { default: new Header({ children: paragraphs.slice(0, 2) }) } } : {}),
       children: letter ? paragraphs.slice(2) : paragraphs }] });
 }
 
-export async function exportMaterial(model, job, pageTarget = 1, { fit = true, signal } = {}) {
+export async function exportMaterial(model, job, pageTarget = 1, { fit = true, signal, layout } = {}) {
   const checkCancelled = () => { if (signal?.aborted) throw new Error(String(signal.reason || 'Generation cancelled.')); };
   checkCancelled();
   model = structuredClone(model);
   if (model.kind === 'coverLetter') model = validateMaterial('coverLetter', model, model);
-  let pdf = await makePdf(model, job);
+  let pdf = await makePdf(model, job, layout);
   // Fit by relevance, independent of chronological display order; keep depth and skills.
   if (fit && model.kind === 'resume') {
     for (let attempt = 0; pdf.pages > pageTarget && attempt < 100; attempt++) {
@@ -217,13 +236,13 @@ export async function exportMaterial(model, job, pageTarget = 1, { fit = true, s
       else if (model.sections.some(s => s.category === 'Education' && s.bullets.length)) model.sections.findLast(s => s.category === 'Education' && s.bullets.length).bullets.pop();
       else if (model.sections.filter(s => s.category === 'Education').length > 1) model.sections.splice(model.sections.findLastIndex(s => s.category === 'Education'), 1);
       else throw new Error(`Resume cannot fit ${pageTarget} page(s) at a readable size. Shorten the text or choose two pages.`);
-      pdf = await makePdf(model, job);
+      pdf = await makePdf(model, job, layout);
     }
     if (pdf.pages > pageTarget) throw new Error('Resume is too long. Shorten the text or choose two pages.');
   }
   checkCancelled();
   const stem = [model.name || 'Applicant', job.company || job.title || 'Application', model.kind === 'resume' ? 'Resume' : 'Cover-Letter'].join('-').replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 140);
-  const word = await Packer.toArrayBuffer(docxDocument(model, job));
+  const word = await Packer.toArrayBuffer(docxDocument(model, job, layout));
   return { model, templateVersion: MATERIAL_TEMPLATE_VERSION, pages: pdf.pages, files: {
     pdf: { name: `${stem}.pdf`, type: 'application/pdf', buffer: pdf.buffer, size: pdf.buffer.byteLength },
     docx: { name: `${stem}.docx`, type: DOCX_TYPE, buffer: word, size: word.byteLength },

@@ -1,11 +1,12 @@
 import { api, sendMessage } from '../shared/browser.js';
 import { MSG } from '../shared/protocol.js';
-import { decodeMaterial } from '../shared/binary.js';
+import { decodeMaterial, decodeDocument } from '../shared/binary.js';
 import { materialJobKey, buildMaterialSource, materialText } from '../../../core/materials-model.js';
 import { APP_VERSION } from '../../../core/constants.js';
 import { previewPdf, setupPdfWorker } from './import.js';
 import { createMaterialEditor } from './editor.js';
 import { editorSections, rewriteText } from './editor-model.js';
+import { documentLayout } from './layout.js';
 import { MaterialAutosave } from './autosave.js';
 import { formatContactRuns } from './document-format.js';
 import { renderApplicationLibrary } from './library.js';
@@ -37,8 +38,36 @@ function feedback(message, error = false) {
   }
 }
 const readJob = () => ({ ...job, title: $('job-title').value.trim(), company: $('job-company').value.trim(), description: $('job-description').value.trim() });
-const options = () => ({ pageTarget: Number($('page-target').value), tone: $('tone').value, length: $('length').value, instructions: $('instructions').value.trim() });
-const readDraft = () => ({ model: documentEditor.model(), pageTarget: Number($('page-target').value) });
+const readLayout = () => documentLayout(kind, {
+  font: $('document-font').value, size: $('document-size').value, spacing: $('document-spacing').value,
+});
+const options = () => ({ pageTarget: Number($('page-target').value), tone: $('tone').value,
+  length: $('length').value, instructions: $('instructions').value.trim(), layout: readLayout() });
+const readDraft = () => ({ model: documentEditor.model(), pageTarget: Number($('page-target').value), layout: readLayout() });
+function paintTypography() {
+  const { font, size, spacing } = readLayout();
+  const paper = $('document-paper');
+  paper.dataset.font = font;
+  paper.style.setProperty('--paper-body-size', `${size * 4 / 3}px`);
+  paper.style.setProperty('--paper-section-size', `${(size + 3) * 4 / 3}px`);
+  paper.style.setProperty('--paper-bullet-size', `${(size - 1) * 4 / 3}px`);
+  paper.style.setProperty('--paper-spacing', String(spacing));
+}
+function setTypography(layout) {
+  const { font, size, spacing } = documentLayout(kind, layout);
+  const letter = kind === 'coverLetter';
+  $('document-font').value = font;
+  $('document-size').replaceChildren(...(letter ? [11, 12, 13, 14] : [9, 10, 11, 12, 13])
+    .map(value => new Option(`${value} pt`, value)));
+  $('document-size').value = String(size);
+  $('document-spacing').value = String(spacing);
+  paintTypography();
+}
+function updateTypography() {
+  paintTypography();
+  resizePaper();
+  autosave?.change();
+}
 const jobChanged = () => {
   const current = readJob();
   return ['title', 'company', 'description'].some(field => current[field] !== (job[field] || ''));
@@ -132,6 +161,8 @@ function setBusy(value) {
   for (const id of ['job-title', 'job-company', 'job-description']) $(id).readOnly = isArchived();
   $('cancel').disabled = false;
   $('save-document').hidden = isArchived();
+  $('typography-actions').hidden = isArchived();
+  $('document-layout').disabled = value;
   updateApplicationActions();
   documentEditor?.editor.setEditable(!value && !isArchived(), false);
 }
@@ -289,12 +320,13 @@ async function renderDocument(record) {
   $('editor-actions').hidden = !record;
   $('document-status').textContent = ''; $('discard-draft').hidden = true;
   $('pdf-preview').replaceChildren(); $('pdf-preview').setAttribute('aria-busy', 'false');
-  if (!record) return;
+  if (!record) { setTypography(); return; }
   const draft = isArchived() ? null : await request('getDraft', { id: record.id });
   const model = draft?.model || record.model;
   $('page-target').value = String(draft?.pageTarget || record.options?.pageTarget || 1);
   $('tone').value = record.options?.tone || 'professional'; $('length').value = record.options?.length || 'standard'; $('instructions').value = record.options?.instructions || '';
   paperHeader(model);
+  setTypography(draft?.layout ?? record.options?.layout);
   delete $('editor-sections').dataset.ids;
   documentEditor = createMaterialEditor({ container: $('document-editor'), model,
     onUpdate: () => { paintOutline(model); autosave?.change(); updateHistory(); resizePaper(); }, onSelection: activeSection,
@@ -445,12 +477,16 @@ async function manageApplication(operation, app) {
     if (focusAfterSwitch) { focusAfterSwitch.focus(); focusAfterSwitch = null; }
   }
 }
-async function reviewReplacement(candidate, id, applicationRevision) {
+async function reviewReplacement({ preview, ...candidate }, id, applicationRevision) {
   const dialog = $('replacement-dialog'), replace = $('replace-document'), discard = $('discard-result');
+  const pages = $('replacement-preview');
+  pages.replaceChildren();
+  pages.setAttribute('aria-busy', 'true');
   $('replacement-text').textContent = materialText(candidate.model);
+  $('replacement-text').parentElement.open = false;
   $('replacement-error').textContent = '';
   reviewing = true;
-  let record;
+  let record, showing = true;
   dialog.oncancel = event => { event.preventDefault(); if (!replace.disabled) dialog.close(); };
   discard.onclick = () => dialog.close();
   replace.onclick = async () => {
@@ -463,8 +499,15 @@ async function reviewReplacement(candidate, id, applicationRevision) {
     } finally { replace.disabled = discard.disabled = false; }
   };
   dialog.showModal();
+  void previewPdf(decodeDocument(preview).buffer, pages, { isCurrent: () => showing && dialog.open }).catch(() => {
+    if (showing && dialog.open) {
+      $('replacement-error').textContent = 'The PDF preview could not load. You can still read the document text.';
+      $('replacement-text').parentElement.open = true;
+    }
+  }).finally(() => { if (showing && dialog.open) pages.setAttribute('aria-busy', 'false'); });
   await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
-  reviewing = false;
+  showing = reviewing = false;
+  pages.replaceChildren();
   $('replacement-text').textContent = '';
   replace.onclick = null;
   return record;
@@ -490,7 +533,7 @@ async function generate() {
     }
     let record;
     if (task.status === 'review') {
-      record = await reviewReplacement(await request('takeReview', { id: task.id }), task.documentId, revision);
+      record = await reviewReplacement(await request('takeReview', { id: task.id, preview: true }), task.documentId, revision);
       if (!record) { feedback('Regenerated result discarded.'); return; }
     } else {
       record = await request('get', { id: task.material.id });
@@ -586,6 +629,8 @@ function bindActions() {
   $('prepare-document').onclick = () => showView('prepare');
   $('prepare-regeneration').onclick = () => { showView('prepare'); $('generate').focus(); };
   for (const id of ['job-title', 'job-company', 'job-description']) $(id).oninput = updateApplicationActions;
+  for (const id of ['document-font', 'document-size', 'document-spacing']) $(id).onchange = updateTypography;
+  $('reset-document-layout').onclick = () => { setTypography(); updateTypography(); };
   $('page-target').onchange = () => { if (selected) updatePages(); };
   $('zoom').onchange = resizePaper; new ResizeObserver(resizePaper).observe($('editor-section'));
   $('proof-zoom').onchange = resizeProof; new ResizeObserver(resizeProof).observe($('pdf-preview'));

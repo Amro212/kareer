@@ -5,8 +5,9 @@ import { readStored, writeStored, removeStored, listStored, runFiles } from './d
 import { buildMaterialSource, validateMaterial, materialJobKey, mergeMaterialRewrite, MATERIAL_KINDS } from '../../../core/materials-model.js';
 import { DEFAULT_SETTINGS } from '../../../core/constants.js';
 import { materialWritingInstructions, parseModelJson } from '../../../core/ai-prompts.js';
-import { exportMaterial, MATERIAL_TEMPLATE_VERSION } from '../materials/export.js';
+import { exportMaterial, makePdf, MATERIAL_TEMPLATE_VERSION } from '../materials/export.js';
 import { encodeMaterial, encodeDocument } from '../shared/binary.js';
+import { documentLayout } from '../materials/layout.js';
 import { editableModel } from '../materials/editor-model.js';
 
 const running = new Map();
@@ -86,7 +87,7 @@ function stampFiles(record) {
 async function readCurrentMaterial(id) {
   const record = await readStored(id);
   if (!record || record.templateVersion === MATERIAL_TEMPLATE_VERSION) return record;
-  const exported = await exportMaterial(record.model, record.job, record.options?.pageTarget || 1, { fit: false });
+  const exported = await exportMaterial(record.model, record.job, record.options?.pageTarget || 1, { fit: false, layout: record.options?.layout });
   const current = stampFiles({ ...record, ...exported, revision: crypto.randomUUID() });
   await writeStored(id, current);
   return current;
@@ -198,13 +199,16 @@ async function execute(task, options, controller, initialDocument) {
     const model = validateMaterial(task.kind, previous ? mergeMaterialRewrite(currentDocument, output, options.rewrite.path) : output, source);
     if (controller.signal.aborted) throw new Error(String(controller.signal.reason));
     if (initialDocument && !options.rewrite) {
+      task.phase = 'Rendering preview'; await writeStored(task.id, task);
+      const pdf = await makePdf(model, task.job, options.layout);
+      if (controller.signal.aborted) throw new Error(String(controller.signal.reason));
       task.status = 'review';
-      reviews.set(task.id, { model, source, options, job: task.job, revision: initialDocument.revision });
+      reviews.set(task.id, { candidate: { model, source, options, job: task.job, revision: initialDocument.revision }, pdf });
       setTimeout(() => reviews.delete(task.id), 30000);
       return;
     }
     task.phase = 'Formatting PDF and Word files'; await writeStored(task.id, task);
-    const exported = await exportMaterial(model, task.job, options.pageTarget || 1, { fit: false, signal: controller.signal });
+    const exported = await exportMaterial(model, task.job, options.pageTarget || 1, { fit: false, signal: controller.signal, layout: options.layout });
     const record = stampFiles({ id: task.documentId, kind: task.kind, job: task.job, source,
       ...(model.sections ? { baseSections: structuredClone(model.sections) } : {}),
       ...exported, revision: crypto.randomUUID(), updatedAt: new Date().toISOString(), options });
@@ -278,10 +282,10 @@ export async function handleMaterials(operation, input = {}, sender = {}) {
       return { ok: true };
     }
     case 'takeReview': return commit(async () => {
-      const candidate = reviews.get(input.id);
-      if (!candidate) throw new Error('This result is no longer available.');
+      const review = reviews.get(input.id);
+      if (!review) throw new Error('This result is no longer available.');
       reviews.delete(input.id);
-      return candidate;
+      return input.preview ? { ...review.candidate, preview: encodeDocument(review.pdf) } : review.candidate;
     });
     case 'replace': {
       const { candidate } = input;
@@ -290,7 +294,7 @@ export async function handleMaterials(operation, input = {}, sender = {}) {
         throw new Error('The saved document changed. Reopen it before regenerating.');
       }
       const model = validateMaterial(previous.kind, candidate.model, candidate.source);
-      const exported = await exportMaterial(model, candidate.job, candidate.options.pageTarget || 1, { fit: false });
+      const exported = await exportMaterial(model, candidate.job, candidate.options.pageTarget || 1, { fit: false, layout: candidate.options.layout });
       return commit(async () => {
         const application = await readStored(applicationId(candidate.job));
         const latest = await readStored(input.id);
@@ -320,7 +324,7 @@ export async function handleMaterials(operation, input = {}, sender = {}) {
       if ((previous?.revision || null) !== (input.draftRevision || null)) throw new Error('A newer draft exists in another window. Your edits are retained here; reopen the document before retrying.');
       const baseSections = record.baseSections || record.model?.sections;
       const draft = { id: `draft:${input.id}`, baseRevision: record.revision, revision: crypto.randomUUID(),
-        model: editableModel(record.model, input.model, baseSections), pageTarget: input.pageTarget === 2 ? 2 : 1, updatedAt: new Date().toISOString() };
+        model: editableModel(record.model, input.model, baseSections), pageTarget: input.pageTarget === 2 ? 2 : 1, layout: documentLayout(record.kind, input.layout ?? record.options?.layout), updatedAt: new Date().toISOString() };
       await writeStored(draft.id, draft);
       return draft;
     });
@@ -448,9 +452,11 @@ export async function handleMaterials(operation, input = {}, sender = {}) {
       if (input.revision !== previous.revision) throw new Error('A newer document exists. Reopen it before saving edits.');
       const baseSections = previous.baseSections || previous.model?.sections;
       const model = validateMaterial(previous.kind, input.draftRevision ? editableModel(previous.model, input.model, baseSections) : input.model, previous.source);
-      const exported = await exportMaterial(model, previous.job, input.pageTarget || previous.options.pageTarget || 1, { fit: false });
+      const options = { ...previous.options, pageTarget: input.pageTarget || previous.options?.pageTarget || 1,
+        layout: documentLayout(previous.kind, input.layout ?? previous.options?.layout) };
+      const exported = await exportMaterial(model, previous.job, options.pageTarget, { fit: false, layout: options.layout });
       const { changes: _legacyChanges, ...saved } = previous;
-      const record = stampFiles({ ...saved, ...(baseSections ? { baseSections } : {}), ...exported, revision: crypto.randomUUID(), options: { ...previous.options, pageTarget: input.pageTarget || previous.options.pageTarget || 1 }, updatedAt: new Date().toISOString() });
+      const record = stampFiles({ ...saved, ...(baseSections ? { baseSections } : {}), ...exported, revision: crypto.randomUUID(), options, updatedAt: new Date().toISOString() });
       await commit(async () => {
         const latest = await readStored(record.id);
         if ((await readStored(applicationId(previous.job)))?.archived) throw new Error('Restore this application from Archived before editing.');

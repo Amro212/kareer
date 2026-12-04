@@ -454,28 +454,30 @@ textarea {
   padding: 17.28px 32.64px 21.12px;
   transform-origin: top left;
   box-shadow: 0 8px 28px rgba(0, 0, 0, .32);
-  font-size: 12px;
-  line-height: 1.2;
+  font-size: var(--paper-body-size, 12px);
+  line-height: calc(1.2 * var(--paper-spacing, 1));
 }
 .paper-name {
   font-size: 33.333px;
   font-weight: 700;
+  line-height: 1.2;
   text-align: center;
   font-variant: small-caps;
 }
 .paper-contact {
   text-align: center;
   font-size: 12px;
+  line-height: 1.2;
   margin: 2px 0 8px;
   overflow-wrap: anywhere;
 }
 .paper-category {
-  font-size: 16px;
+  font-size: var(--paper-section-size, 16px);
   font-weight: 400;
   font-variant: small-caps;
   border-bottom: .667px solid #111;
   padding-bottom: 2.667px;
-  margin: 4px 0 2px;
+  margin: calc(4px * var(--paper-spacing, 1)) 0 2px;
 }
 .paper-title,
 .paper-facts {
@@ -485,7 +487,7 @@ textarea {
   margin-left: 14.4px;
 }
 .paper-title {
-  font-size: 12px;
+  font-size: inherit;
   margin-top: 1.333px;
 }
 .paper-title span,
@@ -493,7 +495,7 @@ textarea {
   flex-shrink: 0;
 }
 .paper-facts {
-  font-size: 12px;
+  font-size: inherit;
   font-style: italic;
   margin-bottom: 1.333px;
 }
@@ -522,7 +524,7 @@ textarea {
 .paper-skills-inline p + p::before { content: " · "; }
 .paper-bullets {
   margin-left: 26.613px;
-  font-size: 10.667px;
+  font-size: var(--paper-bullet-size, 10.667px);
 }
 .paper-bullets p {
   position: relative;
@@ -576,7 +578,7 @@ textarea {
 .document-paper.letter-paper {
   font-family: "Material Charter", serif;
   padding: 30.667px 96px 72px;
-  font-size: 16px;
+  font-size: var(--paper-body-size, 16px);
 }
 .letter-paper #paper-header {
   margin: -30.667px -96px 26px;
@@ -595,8 +597,8 @@ textarea {
   margin-bottom: 16px;
 }
 .paper-letter p {
-  margin: 0 0 24px;
-  line-height: 1.5;
+  margin: 0 0 calc(24px * var(--paper-spacing, 1));
+  line-height: calc(1.5 * var(--paper-spacing, 1));
 }
 .canvas-caption {
   text-align: center;
@@ -1066,6 +1068,20 @@ summary:focus-visible {
 .workspace-actions-panel { position: absolute; z-index: 6; inset: auto 0 auto auto; margin-top: 4px; min-width: max-content; display: grid; gap: 4px; padding: 6px; background: var(--kr-bg-1); border: 1px solid var(--kr-line-strong); border-radius: var(--kr-radius-xs); }
 .workspace-actions-panel button { text-align: left; }
 #archived-context { margin-bottom: 10px; }
-#replacement-dialog { width: min(680px, calc(100% - 32px)); }
-#replacement-text { max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.55; padding: 16px; border: 1px solid var(--kr-line); }
+.document-paper[data-font="CMU Serif"] { font-family: "Material CMU", serif; }
+.document-paper[data-font="Charter"] { font-family: "Material Charter", serif; }
+.document-layout { min-width: 156px; padding: 8px 12px; }
+.typography-legend { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.document-layout label { font-size: 12px; }
+@media (max-width: 760px) { #typography-actions .document-layout { position: fixed; inset: auto 16px 16px; z-index: 20; } }
+.document-layout > div { display: grid; gap: 4px; }
+.document-layout select { padding: 5px 8px; }
+#replacement-dialog { width: min(840px, calc(100% - 32px)); }
+#replacement-preview { max-height: 61vh; min-height: 120px; overflow: auto; padding: 16px; background: var(--kr-bg-2); }
+#replacement-preview[aria-busy="true"]::before { content: "Rendering PDF…"; }
+#replacement-preview .pdf-page { width: min(100%, 690px); margin-inline: auto; }
+#replacement-preview canvas { display: block; width: 100%; height: auto; }
+.replacement-accessible-text { margin-top: 8px; }
+.replacement-accessible-text summary { cursor: pointer; }
+#replacement-text { max-height: 24vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 @media (max-width: 760px) { .application-row .workspace-actions { justify-self: start; } .application-row .workspace-actions-panel { inset-inline: 0 auto; } }
