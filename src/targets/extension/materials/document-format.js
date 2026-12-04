@@ -25,18 +25,20 @@ export function recoverContactFields(contact, configuredFields) {
 
 export function formatContactRuns(contact, fields = splitContact(contact).map(value => ({ value }))) {
   const runs = [];
-  let portfolioUsed = false;
+  const destinations = new Set();
+  let genericLinks = 0;
   for (const { value, label } of fields) {
     let run = { text: value };
     const website = webLink(value);
     if (website) {
+      if (destinations.has(website.url.href)) continue;
+      destinations.add(website.url.href);
       const host = website.url.hostname;
       const service = Object.entries({
         'linkedin.com': 'LinkedIn', 'github.com': 'GitHub', 'twitter.com': 'Twitter',
         'x.com': 'Twitter', 'behance.net': 'Behance', 'dribbble.com': 'Dribbble',
       }).find(([domain]) => host === domain || host.endsWith(`.${domain}`))?.[1];
-      const text = label || service || (portfolioUsed ? 'Website' : 'Portfolio');
-      if (text === 'Portfolio') portfolioUsed = true;
+      const text = label || service || `Link ${++genericLinks}`;
       run = { text, link: website.link, decoration: 'underline' };
     } else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
       run = { text: value, link: `mailto:${value}`, decoration: 'underline' };

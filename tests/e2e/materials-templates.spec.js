@@ -203,14 +203,20 @@ test('contact labels follow profile fields in the editor, PDF, and Word', async 
     behance: ['Behance', 'https://example.com/jordan-avery/behance'],
     dribbble: ['Dribbble', 'https://example.com/jordan-avery/dribbble'],
   };
-  const pairs = Object.values(links);
+  const pairs = Object.entries(links).filter(([key]) => key !== 'website').map(([, pair]) => pair);
   const profileLinks = Object.fromEntries(Object.entries(links).map(([key, [, value]]) => [key, value]));
   await kr.seed({ profile: { ...profile, ...profileLinks } });
+  const options = await kr.context.newPage();
+  await options.goto(kr.optionsUrl());
+  await options.locator('[data-profile-section=links] .profile-edit-button').click();
+  await options.locator('#pf-website').fill('');
+  await options.locator('#floating-save-btn').click();
+  await expect.poll(async () => (await kr.readStorage('kr:profile')).website).toBe('');
   kr.openrouter.handler = body => {
     const input = JSON.parse(body.messages.at(-1).content);
     const output = input.kind === 'resume'
       ? { summary: legacy.resume.summary, sections: [{ id: 'work1', bullets: legacy.resume.sections[0].bullets }] }
-      : { paragraphs: legacy.coverLetter.paragraphs };
+      : { paragraphs: [legacy.coverLetter.paragraphs[0], `${legacy.name}\n${input.source.contact}`] };
     return { choices: [{ message: { content: JSON.stringify(output) } }] };
   };
   const workspace = await kr.context.newPage();
@@ -228,9 +234,10 @@ test('contact labels follow profile fields in the editor, PDF, and Word', async 
     try {
       const sheet = await (await loading.promise).getPage(1);
       const { items } = await sheet.getTextContent();
-      expect(items.map(item => item.str).join(' ')).toMatch(/LinkedIn.*GitHub.*Portfolio.*Website.*Additional link.*Twitter.*Behance.*Dribbble/);
+      expect(items.map(item => item.str).join(' ')).toMatch(/LinkedIn.*GitHub.*Portfolio.*Additional link.*Twitter.*Behance.*Dribbble/);
       const targets = (await sheet.getAnnotations()).map(annotation => annotation.url);
       for (const [, destination] of pairs) expect(targets).toContain(destination);
+      expect(targets.filter(url => url === profileLinks.portfolio)).toHaveLength(1);
     } finally { await loading.destroy(); }
 
     const zip = await JSZip.loadAsync(bytes(record.files.docx));
@@ -252,8 +259,8 @@ test('contact labels follow profile fields in the editor, PDF, and Word', async 
 
     const legacyJob = { ...job, listingUrl: `https://example.com/jobs/old-${kind}` };
     const old = await legacyRecord(kind, legacyJob);
-    const contact = [legacy.contact, ...pairs.map(([, destination]) => destination)].join(' · ');
-    await seedRecord(kr, { ...old, templateVersion: 9, model: { ...old.model, contact }, source: { ...old.source, contact } });
+    const contact = [legacy.contact, ...Object.values(profileLinks)].join(' · ');
+    await seedRecord(kr, { ...old, templateVersion: 10, model: { ...old.model, contact }, source: { ...old.source, contact } });
     if (kind === 'resume') {
       await request(workspace, 'putDraft', { id: old.id, revision: old.revision, pageTarget: 1, model: { ...old.model, summary: 'Unsaved draft wording.' } });
     }

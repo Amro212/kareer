@@ -6,7 +6,7 @@ import { additionalFontSources, defaultDocumentFont, documentLayout } from './la
 import { formatContactRuns, formatRightLink, skillsAreCategorized } from './document-format.js';
 
 // Bump when document formatting changes so saved bytes cannot retain an older template.
-export const MATERIAL_TEMPLATE_VERSION = 10;
+export const MATERIAL_TEMPLATE_VERSION = 11;
 
 const fonts = { ...embeddedFonts };
 pdfMake.addVirtualFileSystem(fonts);
