@@ -697,12 +697,15 @@ test('save, discard, archive, restore, and delete in the application workspace',
   kr.openrouter.handler = materialResponse;
   const workspace = await kr.context.newPage();
   await workspace.goto(`chrome-extension://${kr.extensionId}/materials/index.html`);
-  await workspace.getByRole('button', { name: 'New application' }).click();
+  const library = workspace.locator('#materials-library');
+  const newApplication = library.getByRole('button', { name: 'New application', exact: true });
+  await newApplication.click();
   await workspace.getByLabel('Job title').fill('Discarded role');
   await workspace.getByRole('button', { name: 'All applications' }).click();
   await workspace.getByRole('button', { name: 'Discard changes' }).click();
-  await expect(workspace.getByRole('button', { name: 'Discarded role' })).toHaveCount(0);
-  await workspace.getByRole('button', { name: 'New application' }).click();
+  await expect(library).toBeVisible();
+  await expect(library.getByRole('button', { name: 'Discarded role' })).toHaveCount(0);
+  await newApplication.click();
   await workspace.getByLabel('Job title').fill('Saved role');
   await workspace.getByLabel('Job description').fill('Build JavaScript APIs.');
   await workspace.getByRole('button', { name: 'All applications' }).click();
