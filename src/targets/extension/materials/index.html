@@ -20,8 +20,8 @@
       <div class="workspace-load-error" id="workspace-load-error" hidden><p id="workspace-load-message" role="alert"></p><button class="secondary" id="workspace-retry">Retry loading workspace</button></div>
       <section id="materials-library" class="materials-library" aria-labelledby="library-heading">
         <header class="library-heading"><div><h1 id="library-heading" tabindex="-1">Applications</h1><p class="muted">Every role. The right documents, together.</p></div><button id="new-job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New application</button></header>
-        <div class="library-controls"><h2>Recent applications</h2><label class="application-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="application-search" type="search" aria-label="Search applications" placeholder="Search role or company"></label></div>
-        <div class="application-columns" aria-hidden="true"><span>Application</span><span>Documents</span><span>Updated</span></div>
+        <div class="library-controls"><div class="actions" role="group" aria-label="Application view"><button class="secondary" id="active-applications" aria-pressed="true">Active</button><button class="secondary" id="archived-applications" aria-pressed="false">Archived</button></div><label class="application-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="application-search" type="search" aria-label="Search applications" placeholder="Search role or company"></label></div>
+        <div class="application-columns" aria-hidden="true"><span>Application</span><span>Documents</span><span>Updated</span><span>Actions</span></div>
         <div id="application-list" aria-live="polite" aria-busy="true"><p class="muted application-loading">Loading your applications…</p></div>
         <p id="library-feedback" class="feedback" role="status" aria-live="polite"></p>
       </section>
@@ -41,8 +41,13 @@
             <button class="secondary" id="proof-toggle" aria-pressed="false">PDF proof</button>
             <button id="download-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="download-menu">Download <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <dialog id="download-menu" aria-label="Download format"><button class="secondary" data-download="pdf">Download PDF</button><button class="secondary" data-download="docx">Download Word</button></dialog>
+            <details class="workspace-actions" id="document-actions">
+              <summary class="secondary">Document actions</summary>
+              <div class="workspace-actions-panel"><button class="secondary danger" id="delete-document" type="button">Delete document</button><button class="secondary" id="prepare-regeneration" type="button">Regenerate document</button></div>
+            </details>
           </div>
         </div>
+        <p id="archived-context" class="muted" hidden>This application is archived. Restore it to edit or use its tailored documents in Autofill. <button class="secondary" id="restore-application">Restore application</button></p>
         <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
       </div>
       <div id="document-workspace">
@@ -55,8 +60,8 @@
                 <label class="description-label">Job description<textarea id="job-description" rows="6" placeholder="Paste the role, responsibilities, and requirements…"></textarea></label>
                 <div class="prepare-bottom"><label id="page-control">Resume length<select id="page-target"><option value="1">One page</option><option value="2">Two pages</option></select></label><label id="length-control" hidden>Letter length<select id="length"><option value="short">Short · 150–200 words</option><option value="standard" selected>Standard · 250–350 words</option><option value="detailed">Detailed · 400–500 words</option></select></label></div>
                 <details class="writing-settings"><summary>Writing preferences <span class="muted">Optional</span></summary><label id="tone-control" hidden>Tone<select id="tone"><option value="professional">Professional</option><option value="warm">Warm</option><option value="direct">Direct</option></select></label><label>Writing instructions<textarea id="instructions" rows="3" placeholder="Emphasize my API work; use straightforward language…"></textarea></label></details>
-                <div class="generate-actions actions"><button id="generate">Tailor resume</button><button class="secondary" id="cancel" hidden>Cancel</button><button class="secondary danger" id="delete-document" type="button" hidden>Delete document</button></div>
-                <p class="muted generation-note">Writing uses your selected AI connection. With Kareer AI, each completed draft uses 3 credits and each section rewrite uses 2.</p>
+                <div class="generate-actions actions"><button id="generate">Tailor resume</button><button class="secondary" id="cancel" hidden>Cancel</button><button class="secondary" id="save-application" type="button">Save application</button></div>
+                <p class="muted generation-note" id="generation-cost"></p>
               </div>
               <aside class="prepare-context"><div class="profile-source"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><h3>Source: your profile</h3><p class="muted">Your experience, education, projects, skills, and notes ground every document.</p><p id="profile-summary" class="profile-summary"></p><a href="../options/index.html#profile" target="_blank" rel="noopener noreferrer">Review profile <span aria-hidden="true">→</span></a></div><div class="prepare-explanation"><h3>From role to ready</h3><p class="muted">Generate a tailored draft, edit directly on the document, then download a PDF or Word file.</p><p class="muted">Edits save locally as you work.</p></div></aside>
             </div>
@@ -80,6 +85,26 @@
     </main>
   </div>
   <dialog id="draft-dialog" aria-labelledby="draft-title" aria-describedby="draft-description"><h2 id="draft-title">Your draft needs attention</h2><p id="draft-description" class="muted">Changes could not be saved. Retry, discard this draft, or stay here to keep editing.</p><p id="draft-error" class="feedback error" role="alert"></p><div class="actions"><button id="draft-save">Retry &amp; continue</button><button class="secondary danger" id="draft-discard">Discard draft</button><button class="secondary" id="draft-stay" autofocus>Stay here</button></div></dialog>
+  <dialog id="application-dialog" aria-labelledby="application-dialog-title" aria-describedby="application-dialog-description">
+    <form method="dialog">
+      <h2 id="application-dialog-title"></h2><p id="application-dialog-description" class="muted"></p>
+      <div class="actions">
+        <button id="application-dialog-primary" value="accept"></button>
+        <button class="secondary danger" id="application-dialog-discard" value="discard" hidden>Discard changes</button>
+        <button class="secondary" id="application-dialog-cancel" value="cancel" autofocus>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="replacement-dialog" aria-labelledby="replacement-title" aria-describedby="replacement-description">
+    <h2 id="replacement-title">Review regenerated document</h2>
+    <p id="replacement-description" class="muted">Leaving this review discards the result. Another run can use credits.</p>
+    <pre id="replacement-text" tabindex="0" aria-label="Regenerated document"></pre>
+    <p id="replacement-error" class="feedback error" role="alert"></p>
+    <div class="actions">
+      <button id="replace-document" autofocus>Replace saved document</button>
+      <button class="secondary danger" id="discard-result">Discard result</button>
+    </div>
+  </dialog>
   <script src="index.js"></script>
 </body>
 </html>

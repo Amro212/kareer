@@ -22,3 +22,11 @@ test('the application library groups both documents and orders jobs by their new
 test('an empty application library has no synthetic jobs', () => {
   assert.deepEqual(applicationGroups([]), []);
 });
+
+test('a saved application remains available after its last document is removed', () => {
+  const job = { localId: 'saved', title: 'Corrected title' };
+  const application = { id: 'application:local:saved', job, archived: true, updatedAt: '2026-10-10T12:00:00Z' };
+  const document = { id: 'material:local:saved:resume', job: { ...job, title: 'Old title' }, kind: 'resume', updatedAt: '2026-10-11T12:00:00Z' };
+  assert.deepEqual(applicationGroups([document], [application]), [{ ...application, updatedAt: document.updatedAt, documents: [document] }]);
+  assert.deepEqual(applicationGroups([], [application]), [{ ...application, documents: [] }]);
+});

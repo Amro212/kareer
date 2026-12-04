@@ -70,7 +70,7 @@ function renderMaterials() {
       </div>
       <button class="kr-material-workspace-link" data-material-open="workspace" title="Open tailored documents workspace">Workspace ↗</button>
     </div>
-    <p style="font-size:12px;color:var(--kr-text-2);margin:0;line-height:1.4;">Tailored for this job. Autofill uses your new documents.</p>
+    <p style="font-size:12px;color:var(--kr-text-2);margin:0;line-height:1.4;">${session?.materialsArchived ? 'Restore this application in the Workspace to use its tailored documents in Autofill.' : 'Tailored for this job. Autofill uses your new documents.'}</p>
     <div class="kr-materials-list">
       ${items.map(({ kind, title, id, label }) => {
         const state = materialStates.get(materialKey(session?.id, kind));
@@ -90,7 +90,9 @@ function renderMaterials() {
         }
 
         let actionButtons = '';
-        if (running) {
+        if (session?.materialsArchived) {
+          actionButtons = `<button class="kr-btn kr-btn-secondary kr-btn-small" data-material-open="${kind}">Open</button>`;
+        } else if (running) {
           actionButtons = `<button class="kr-btn kr-btn-secondary kr-btn-small" data-material-cancel="${kind}" style="padding:4px 8px;font-size:11px;">Cancel</button>`;
         } else if (ready) {
           actionButtons = `
@@ -173,6 +175,13 @@ async function refreshMaterialStates() {
     const live = applicationEngine?.session;
     if (live?.id !== session.id) return;
     const refsChanged = JSON.stringify(live.materialRefs) !== JSON.stringify(current?.materialRefs || {});
+    const archived = Boolean(current?.materialsArchived);
+    changed ||= Boolean(live.materialsArchived) !== archived;
+    live.materialsArchived = archived;
+    for (const kind of ['resume', 'coverLetter']) {
+      const key = materialKey(live.id, kind);
+      if (!current?.materialTasks?.[kind]) changed = materialStates.delete(key) || changed;
+    }
     live.materialRefs = current?.materialRefs || {};
     live.materialTasks = current?.materialTasks || {};
     if (changed || refsChanged) updatePanelDOM();
@@ -185,11 +194,15 @@ async function generateMaterial(kind) {
   if (!session) return;
   const key = materialKey(session.id, kind);
   try {
+    if (session.materialRefs?.[kind]) {
+      await platform.materials.request('open', { sessionId: session.id, kind, prepare: true });
+      return;
+    }
     materialStates.set(key, { status: 'running', phase: 'Starting generation' }); updatePanelDOM();
     const task = await platform.materials.request('start', { kind, sessionId: session.id, job: session.job });
     if (task.needsWorkspace) {
       materialStates.set(key, { status: 'error', error: task.reason });
-      await platform.materials.request('open', { sessionId: session.id, kind });
+      await platform.materials.request('open', { sessionId: session.id, kind, prepare: true });
     } else {
       materialStates.set(key, task); session.materialTasks = { ...session.materialTasks, [kind]: task.id };
       clearTimeout(materialsPollTimer); materialsPollTimer = setTimeout(() => void refreshMaterialStates(), 500);

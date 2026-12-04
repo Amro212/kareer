@@ -16,6 +16,7 @@ export async function snapshotMaterials(session, options = {}) {
   session.materialRefs = current.refs;
   session.materialTasks = current.tasks;
   session.materialRunRef = current.runRef;
+  session.materialsArchived = Boolean(current.archived);
   return Object.fromEntries(Object.entries(current.records).filter(([, record]) => record && !record.error));
 }
 

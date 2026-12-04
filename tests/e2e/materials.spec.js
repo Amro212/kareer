@@ -307,6 +307,19 @@ async function waitTask(workspace, task) {
   expect(final.status, final.error).toBe('ready');
   return final;
 }
+async function startReplacement(workspace, job, sessionId) {
+  const { applications } = await message(workspace, 'listApplications');
+  const application = applications.find(app => app.job.localId ? app.job.localId === job.localId
+    : (app.job.listingUrl || app.job.applicationUrl) === (job.listingUrl || job.applicationUrl));
+  const task = await message(workspace, 'start', { kind: 'resume', job: application.job, jobEdited: true,
+    applicationRevision: application.revision, sessionId });
+  return { task, applicationRevision: application.revision };
+}
+async function finishReplacement(workspace, { task, applicationRevision }, sessionId) {
+  await expect.poll(async () => (await message(workspace, 'status', { id: task.id })).status, { timeout: 45000 }).toBe('review');
+  const candidate = await message(workspace, 'takeReview', { id: task.id });
+  return message(workspace, 'replace', { id: task.documentId, candidate, applicationRevision, sessionId });
+}
 async function pdfText(bytes) {
   const loading = getDocument({ data: Uint8Array.from(bytes), isEvalSupported: false, useWasm: false });
   const pdf = await loading.promise;
@@ -421,9 +434,10 @@ test('panel generation activates separate documents for the next Autofill and ex
   await workspace.locator('[data-rewrite="section:work1"]').click();
   await expect(workspace.locator('#feedback')).toContainText('Rewrite applied', { timeout: 45000 });
   await expect(workspace.locator('#resume-summary')).toHaveText('Engineer focused on dependable APIs.');
-  await workspace.locator('#view-prepare').click();
-  await workspace.locator('#delete-document').click();
-  await expect(workspace.locator('#feedback')).toContainText('Document deleted');
+  await workspace.getByText('Document actions', { exact: true }).click();
+  await workspace.getByRole('button', { name: 'Delete resume' }).click();
+  await workspace.getByRole('dialog').getByRole('button', { name: 'Delete resume' }).click();
+  await expect(workspace.locator('#feedback')).toContainText('Resume deleted');
   const sessions = await kr.readStorage('kr:sessions');
   expect((await kr.readStorage(`kr:sessions:${sessions[0]}`)).materialRefs.resume).toBeUndefined();
 });
@@ -437,11 +451,14 @@ test('a generation finishing during Autofill is used only on the next run and la
   const previous = await page.locator('#resume').evaluate(el => el.files[0].name);
   kr.openrouter.delayMs = 1500;
   kr.openrouter.handler = body => { const reply = materialResponse(body), input = JSON.parse(body.messages.at(-1).content); if (input.kind === 'resume') { const data = JSON.parse(reply.choices[0].message.content); data.summary = 'Engineer focused on reliable delivery.'; reply.choices[0].message.content = JSON.stringify(data); } return reply; };
+  const workspaceOpened = kr.context.waitForEvent('page');
   await page.locator('#kr-tailor-resume').click();
-  await expect(page.locator('#kr-material-resume-status')).toContainText('Writing');
+  const workspace = await workspaceOpened;
+  await workspace.getByRole('button', { name: 'Regenerate resume' }).click();
   await page.locator('#kr-rescan-btn').click();
   await page.locator('#kr-autofill-btn').click();
-  await expect(page.locator('#kr-material-resume-status')).toContainText('Ready', { timeout: 45000 });
+  await workspace.getByRole('button', { name: 'Replace saved document' }).click();
+  await expect(workspace.locator('#feedback')).toContainText('Ready');
   expect(await page.locator('#resume').evaluate(el => el.files[0].name)).toBe(previous);
   await expect(page.locator('#kr-main-panel')).toContainText('Page filled. Review your answers, then submit the application.');
   await page.locator('#kr-rescan-btn').click();
@@ -469,8 +486,12 @@ test('malformed regeneration retains the previous active file and offers retry',
   const before = await kr.readStorage('kr:sessions');
   const session = await kr.readStorage(`kr:sessions:${before[0]}`);
   kr.openrouter.handler = () => ({ choices: [{ message: { content: '{"sections":[]}' } }] });
+  const workspaceOpened = kr.context.waitForEvent('page');
   await page.locator('#kr-tailor-resume').click();
-  await expect(page.locator('#kr-material-resume-status')).toContainText('empty', { timeout: 90000 });
+  const workspace = await workspaceOpened;
+  await workspace.getByRole('button', { name: 'Regenerate resume' }).click();
+  await expect(workspace.locator('#feedback')).toContainText('empty', { timeout: 45000 });
+  await expect(workspace.getByRole('button', { name: 'Regenerate resume' })).toBeEnabled();
   const after = await kr.readStorage(`kr:sessions:${before[0]}`);
   expect(after.materialRefs.resume).toEqual(session.materialRefs.resume);
   await expect(page.locator('#kr-autofill-btn')).toBeEnabled();
@@ -596,14 +617,11 @@ test('edits saved while generation is running survive its completion', async ({ 
   const job = { localId: 'race', title: 'Engineer', description: 'Build JavaScript APIs.' };
   const first = await waitTask(workspace, await message(workspace, 'start', { kind: 'resume', job }));
   kr.openrouter.delayMs = 1800;
-  const second = await message(workspace, 'start', { kind: 'resume', job });
-  await message(workspace, 'cancel', { id: first.id });
-  await waitTask(workspace, second);
   const record = await message(workspace, 'get', { id: first.material.id });
-  const regeneration = await message(workspace, 'start', { kind: 'resume', job });
+  const regeneration = await startReplacement(workspace, job);
   record.model.summary = 'My deliberately saved wording.';
   const saved = await message(workspace, 'save', { id: record.id, revision: record.revision, model: record.model });
-  await expect.poll(async () => (await message(workspace, 'status', { id: regeneration.id })).status, { timeout: 10000 }).toBe('error');
+  await expect(finishReplacement(workspace, regeneration)).rejects.toThrow(/saved document changed/i);
   const latest = await message(workspace, 'get', { id: record.id });
   expect(latest.revision).toBe(saved.revision);
   expect(latest.model.summary).toBe('My deliberately saved wording.');
@@ -615,11 +633,10 @@ test('regeneration retains corrected job context and saved document options', as
   await expect(workspace.locator('#generate')).toBeEnabled();
   const original = { localId: 'corrected', title: 'Engineer', description: 'Original job description.' };
   const corrected = { ...original, title: 'API Engineer', company: 'Acme', description: 'Corrected job description: build JavaScript APIs.' };
-  await waitTask(workspace, await message(workspace, 'start', { kind: 'resume', job: corrected, jobEdited: true, options: { pageTarget: 2, instructions: 'Emphasize APIs.' } }));
-  const task = await message(workspace, 'start', { kind: 'resume', job: original });
-  expect(task.job.description).toBe(corrected.description);
-  const finished = await waitTask(workspace, task);
-  const record = await message(workspace, 'get', { id: finished.material.id });
+  await waitTask(workspace, await message(workspace, 'start', { kind: 'resume', job: corrected, jobEdited: true, applicationRevision: null, options: { pageTarget: 2, instructions: 'Emphasize APIs.' } }));
+  const replacement = await startReplacement(workspace, original);
+  expect(replacement.task.job.description).toBe(corrected.description);
+  const record = await finishReplacement(workspace, replacement);
   expect(record.options.pageTarget).toBe(2);
   expect(record.options.instructions).toBe('Emphasize APIs.');
   expect(kr.openrouter.requests.at(-1).body.messages.at(-1).content).toContain('Corrected job description');
@@ -649,7 +666,7 @@ test('automatic full navigation keeps the document selected when Autofill began'
   const nextStep = new Promise(resolve => { transition = resolve; });
   await page.route('**/acme/materials-navigation*', async route => {
     const secondStep = new URL(route.request().url()).searchParams.get('step') === '2';
-    if (secondStep) await waitTask(workspace, generation);
+    if (secondStep) await finishReplacement(workspace, generation, session.id);
     await route.fulfill({ contentType: 'text/html', body: fs.readFileSync('fixtures/phase3-application-fixture.html', 'utf8') });
     if (secondStep) transition();
   });
@@ -659,7 +676,7 @@ test('automatic full navigation keeps the document selected when Autofill began'
   const workspace = await kr.context.newPage(); await workspace.goto(`chrome-extension://${kr.extensionId}/materials/index.html?kind=resume`); await expect(workspace.locator('#generate')).toBeEnabled();
   const old = await message(workspace, 'get', { id: session.materialRefs.resume.id });
   kr.openrouter.delayMs = 800;
-  generation = await message(workspace, 'start', { kind: 'resume', job: session.job, sessionId: session.id });
+  generation = await startReplacement(workspace, session.job, session.id);
   await page.locator('#kr-autofill-btn').click();
   await page.waitForURL(/step=(?:2|review)/, { timeout: 45000 });
   await nextStep;
@@ -669,4 +686,67 @@ test('automatic full navigation keeps the document selected when Autofill began'
   expect(uploads.find(u => u.step === '2')?.name).toBe(old.files.pdf.name);
   const latest = await message(workspace, 'get', { id: old.id });
   expect(latest.revision).not.toBe(old.revision);
+});
+
+test('save, discard, archive, restore, and delete in the application workspace', async ({ kr }) => {
+  await kr.seed({ profile: PROFILE });
+  kr.openrouter.handler = materialResponse;
+  const workspace = await kr.context.newPage();
+  await workspace.goto(`chrome-extension://${kr.extensionId}/materials/index.html`);
+  await workspace.getByRole('button', { name: 'New application' }).click();
+  await workspace.getByLabel('Job title').fill('Discarded role');
+  await workspace.getByRole('button', { name: 'All applications' }).click();
+  await workspace.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(workspace.getByRole('button', { name: 'Discarded role' })).toHaveCount(0);
+  await workspace.getByRole('button', { name: 'New application' }).click();
+  await workspace.getByLabel('Job title').fill('Saved role');
+  await workspace.getByLabel('Job description').fill('Build JavaScript APIs.');
+  await workspace.getByRole('button', { name: 'All applications' }).click();
+  await workspace.getByRole('dialog', { name: 'Save job details?' }).getByRole('button', { name: 'Save application' }).click();
+  await expect(workspace.getByText('No documents')).toBeVisible();
+  await workspace.getByRole('button', { name: 'Saved role', exact: true }).click();
+  await workspace.getByRole('tab', { name: 'Cover letter' }).click();
+  await workspace.getByRole('button', { name: 'Generate cover letter' }).click();
+  await expect(workspace.getByText('Document actions')).toBeVisible();
+  const [record] = await message(workspace, 'list');
+  const sessionId = 'application-management-test';
+  await kr.worker.evaluate(({ sessionId, job }) => chrome.storage.local.set({ [`kr:sessions:${sessionId}`]: { id: sessionId, job } }), { sessionId, job: record.job });
+  const beforeArchive = await message(workspace, 'snapshot', { sessionId, persistRun: true });
+  expect(beforeArchive.records.coverLetter.id).toBe(record.id);
+
+  await workspace.getByRole('button', { name: 'All applications' }).click();
+  await workspace.getByText('Application actions', { exact: true }).click();
+  await workspace.getByRole('button', { name: 'Archive application' }).click();
+  await expect(workspace.getByRole('button', { name: 'Saved role', exact: true })).toHaveCount(0);
+  expect((await message(workspace, 'snapshot', { sessionId, resumeRun: true })).records).toEqual({});
+  await workspace.getByRole('button', { name: 'Archived', exact: true }).click();
+  await workspace.getByRole('button', { name: 'Saved role', exact: true }).click();
+  await expect(workspace.getByRole('button', { name: 'Download' })).toBeVisible();
+  await workspace.getByRole('button', { name: 'Restore application' }).click();
+  await expect(workspace.getByText('Document actions')).toBeVisible();
+  expect((await message(workspace, 'snapshot', { sessionId, persistRun: true })).records.coverLetter.id).toBe(record.id);
+  await workspace.getByText('Document actions', { exact: true }).click();
+  await workspace.getByRole('button', { name: 'Delete cover letter' }).click();
+  await workspace.getByRole('dialog').getByRole('button', { name: 'Delete cover letter' }).click();
+  await expect(workspace.locator('#feedback')).toHaveText('Cover letter deleted.');
+  expect((await message(workspace, 'snapshot', { sessionId, resumeRun: true })).records).toEqual({});
+  await workspace.getByRole('button', { name: 'All applications' }).click();
+  await workspace.getByRole('button', { name: 'Active', exact: true }).click();
+  await expect(workspace.getByText('No documents')).toBeVisible();
+  await workspace.getByRole('button', { name: 'Saved role', exact: true }).click();
+  await workspace.getByRole('button', { name: 'Tailor resume' }).click();
+  await expect(workspace.getByText('Document actions')).toBeVisible();
+  const [resume] = await message(workspace, 'list');
+  await workspace.getByText('Document actions', { exact: true }).click();
+  await workspace.getByRole('button', { name: 'Regenerate resume' }).click();
+  await workspace.getByRole('button', { name: 'Regenerate resume' }).click();
+  await workspace.getByRole('button', { name: 'Discard result' }).click();
+  expect((await message(workspace, 'get', { id: resume.id })).revision).toBe(resume.revision);
+  await workspace.getByRole('button', { name: 'All applications' }).click();
+  await workspace.getByText('Application actions', { exact: true }).click();
+  await workspace.getByRole('button', { name: 'Delete application' }).click();
+  await workspace.getByRole('dialog').getByRole('button', { name: 'Delete application' }).click();
+  await expect(workspace.getByRole('button', { name: 'Saved role', exact: true })).toHaveCount(0);
+  expect(await message(workspace, 'listApplications')).toEqual({ applications: [], documents: [] });
+  expect((await message(workspace, 'snapshot', { sessionId })).records).toEqual({});
 });
