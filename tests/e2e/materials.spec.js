@@ -575,7 +575,7 @@ test('concurrent jobs stay isolated; cancellation and persisted interruption all
   expect(new Set(sessions.map(s => s.materialRefs.resume.id)).size).toBe(2);
   const workspace = await kr.context.newPage(); await workspace.goto(`chrome-extension://${kr.extensionId}/materials/index.html?kind=resume`);
   await expect(workspace.locator('#new-job')).toBeEnabled();
-  const task = await message(workspace, 'start', { kind: 'resume', sessionId: sessions[0].id, job: sessions[0].job });
+  const { task } = await startReplacement(workspace, sessions[0].job, sessions[0].id);
   await message(workspace, 'cancel', { id: task.id });
   await expect.poll(async () => (await message(workspace, 'status', { id: task.id })).status).toBe('error');
   expect((await kr.readStorage(`kr:sessions:${sessions[0].id}`)).materialRefs.resume).toEqual(sessions[0].materialRefs.resume);
@@ -585,7 +585,8 @@ test('concurrent jobs stay isolated; cancellation and persisted interruption all
   const requests = kr.openrouter.requests.length;
   const interrupted = await message(workspace, 'status', { id: 'task:interrupted' });
   expect(interrupted.error).toContain('interrupted'); expect(kr.openrouter.requests.length).toBe(requests);
-  await waitTask(workspace, await message(workspace, 'start', { kind: 'resume', sessionId: sessions[0].id, job: sessions[0].job }));
+  const retry = await startReplacement(workspace, sessions[0].job, sessions[0].id);
+  await finishReplacement(workspace, retry, sessions[0].id);
   expect((await kr.readStorage(`kr:sessions:${sessions[1].id}`)).materialRefs.resume).toEqual(sessions[1].materialRefs.resume);
 });
 
