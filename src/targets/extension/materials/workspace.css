@@ -1116,6 +1116,8 @@ summary:focus-visible {
 @media (max-width: 1050px) {
   .materials .prepare-content { padding: 32px 24px; }
   .materials .prepare-grid { grid-template-columns: minmax(0, 1.6fr) minmax(270px, 1fr); gap: 24px; }
+}
+@media (max-width: 1250px) {
   .materials .edit-layout, .materials .edit-layout.showing-proof { grid-template-columns: minmax(0, 1fr) 245px; grid-template-rows: auto minmax(0, 1fr); }
   .materials .edit-layout.showing-proof { grid-template-rows: minmax(0, 1fr); }
   .materials .document-outline { grid-column: 1 / -1; border: 0; border-bottom: 1px solid var(--kr-line); }
@@ -1130,7 +1132,8 @@ summary:focus-visible {
   .materials .prepare-content { padding: 24px 16px; }
   .materials .prepare-heading h2 { font-size: 25px; }
   .materials .prepare-grid { grid-template-columns: minmax(0, 1fr); }
-  .materials #job-description { min-height: 215px; }
+  .materials .job-inputs .fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .materials #job-description { height: 215px; min-height: 215px; }
   .materials .writing-settings { padding: 18px; }
   .materials #edit-panel { overflow-y: auto; }
   .materials .edit-layout, .materials .edit-layout.showing-proof { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }

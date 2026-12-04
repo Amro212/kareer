@@ -211,7 +211,7 @@ function updatePages() {
   $('export-page-count').textContent = current ? `PDF · ${count}` : `Last PDF · ${count} · ${exportState === 'error' ? 'needs update' : 'updating'}`;
   const overflow = kind === 'resume' && selected.pages > Number($('page-target').value);
   $('overflow-status').hidden = !overflow;
-  $('overflow-status').textContent = `${current ? 'PDF' : 'Last PDF'}: ${selected.pages} pages · Your ${$('page-target').value}-page target is exceeded. Shorten the text or choose two pages in Prepare. All text is preserved.`;
+  $('overflow-status').textContent = `${current ? 'PDF' : 'Last PDF'}: ${selected.pages} pages · Your ${$('page-target').value}-page target is exceeded. Adjust the typography, shorten the text, or choose two pages in Job details. All text is preserved.`;
 }
 function resizeProof() {
   const container = $('pdf-preview');

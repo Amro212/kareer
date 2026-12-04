@@ -203,10 +203,14 @@ test('document outline has room for section titles and keeps the canvas usable a
     await page.setViewportSize({ width, height: 1000 });
     const outline = await page.locator('.document-outline').boundingBox();
     const canvas = await page.locator('.document-stage').boundingBox();
-    if (width > 1000) {
+    if (width > 1250) {
       expect(outline.width).toBeGreaterThanOrEqual(200);
       expect(outline.width).toBeLessThanOrEqual(240);
       expect(canvas.width).toBeGreaterThan(600);
+    } else if (width > 760) {
+      const controls = await page.locator('#editor-actions').boundingBox();
+      expect(Math.abs(outline.width - canvas.width - controls.width)).toBeLessThan(2);
+      expect(canvas.width).toBeGreaterThan(width >= 1100 ? 600 : 420);
     } else {
       expect(Math.abs(outline.width - canvas.width)).toBeLessThan(2);
     }
