@@ -51,6 +51,8 @@ export const test = base.extend({
         throw new Error('Extension background worker never started. Is dist/chrome a valid MV3 build?');
       }));
     const extensionId = new URL(worker.url()).host;
+    const hostPermissions = await worker.evaluate(() => chrome.runtime.getManifest().host_permissions);
+    const gatewayPermission = hostPermissions.find(origin => origin !== '<all_urls>' && !origin.startsWith('https://openrouter.ai/'));
 
     // Managed cloud Chromium may force a proxy that ignores host-resolver-rules.
     // Route only the named synthetic ATS fixtures to our loopback server. The
@@ -73,8 +75,7 @@ export const test = base.extend({
       context,
       worker,
       extensionId,
-      gatewayOrigin: new URL((await worker.evaluate(() => chrome.runtime.getManifest().host_permissions))
-        .find(origin => origin !== '<all_urls>' && !origin.startsWith('https://openrouter.ai/'))).origin,
+      gatewayOrigin: gatewayPermission ? new URL(gatewayPermission).origin : null,
       openrouter: openrouter.state,
       fixtureUrl: (file, host = ATS_HOST, query = '') => `http://${host}/${file}${query}`,
       optionsUrl: () => `chrome-extension://${extensionId}/options/index.html`,

@@ -1,6 +1,7 @@
 import { test, expect } from './support/fixtures.js';
 
 test('Settings discloses AI data sharing next to Kareer AI and AI works without a separate consent step', async ({ kr }, testInfo) => {
+  test.skip(!kr.gatewayOrigin, 'The managed AI disclosure requires a gateway-enabled build.');
   await kr.seed({ apiKey: '', settings: { aiMode: 'managed' }, profile: { fullName: 'Alex Morgan', email: 'alex@example.com' } });
   const options = await kr.context.newPage();
   await options.goto(`${kr.optionsUrl()}#connection`);

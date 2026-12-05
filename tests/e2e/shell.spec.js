@@ -88,9 +88,13 @@ test.describe('extension shell', () => {
     await page.goto(kr.optionsUrl());
 
     await page.locator('#settings-nav-link').click();
-    await expect(page.locator('#ai-mode')).toHaveValue('managed');
-    await page.locator('#advanced-ai > summary').click();
-    await page.locator('#ai-mode').selectOption('byok');
+    if (kr.gatewayOrigin) {
+      await expect(page.locator('#ai-mode')).toHaveValue('managed');
+      await page.locator('#advanced-ai > summary').click();
+      await page.locator('#ai-mode').selectOption('byok');
+    } else {
+      await expect(page.locator('#ai-mode')).toBeHidden();
+    }
     await page.locator('#api-key').fill('sk-or-v1-from-options-page');
     await page.locator('#save-key').click();
     await expect(page.locator('#key-status')).toHaveText('Key saved');

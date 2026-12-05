@@ -248,15 +248,15 @@ npm run bump:minor
 npm run bump:major
 ```
 
-#### Which Kareer AI gateway a build talks to
+#### AI in local and release builds
 
-Gateway origins live in `src/core/endpoints.js`. The build writes the chosen
-origin into the background script and both manifests' host permissions.
+The build writes any configured gateway into the background script and both
+manifests' host permissions.
 
 | Command | Gateway | Output folder |
 |---|---|---|
-| `npm run build` / `npm run build:extension` / `npm run dev` | staging Worker (`https://kareer-gateway-staging.amromousa8.workers.dev`) | `dist/chrome`, `dist/firefox` (load unpacked / temporary add-on) |
-| `node tools/build.js --target=extension --staging` | staging Worker; named "Kareer (Staging)", Kareer AI on by default, separate Firefox ID, no version bump | `dist/staging/chrome`, `dist/staging/firefox` |
+| `npm run build` / `npm run build:extension` / `npm run dev` | Personal OpenRouter key | `dist/chrome`, `dist/firefox` (load unpacked / temporary add-on) |
+| `node tools/build.js --target=extension --staging` | Personal OpenRouter key in an isolated unpacked build with a separate Firefox ID and no version bump | `dist/staging/chrome`, `dist/staging/firefox` |
 | `node tools/build.js --target=extension --production` | `KAREER_GATEWAY_ORIGIN` if set, otherwise `https://api.kareer.itsamro.me` | `dist/chrome`, `dist/firefox`, `dist/kareer-chrome.zip`, `dist/kareer-firefox.xpi` |
 
 Run **Prepare store packages** in GitHub Actions after committing a new release
@@ -264,12 +264,12 @@ version. Submit the Chrome ZIP to the Chrome Web Store and the unsigned Firefox
 XPI with its matching source ZIP to Mozilla Add-ons. The website has its own
 deployment workflow.
 
-Only `--production` builds can use the production gateway, and they can't use
-the staging one. `--production` builds are the official store packages: they
-use Kareer AI only and leave out the "Use my own OpenRouter key" option. Every
-other build keeps it. The store packaging workflow builds with `--production` and reads
+Use the official release to test with a Kareer AI key. Release packages use
+Kareer AI. Local builds use your own OpenRouter key by default. The store
+packaging workflow builds with `--production` and reads
 `KAREER_GATEWAY_ORIGIN` from the repository variable of the same name.
-`--gateway=https://…` overrides the gateway for non-production builds. Plan
+`--gateway=https://…` enables managed AI against a developer-supplied gateway
+in a non-production build. Plan
 prices and credits come from `src/core/offers.json`, which the gateway, the
 extension and the website all read. The trial allowance and per-request credit costs come from `src/core/credits.json`.
 
@@ -281,9 +281,14 @@ Kareer requires tests to pass on every code change to avoid regressions:
 # Run unit tests
 npm test
 
-# Run Playwright E2E tests (real browser loading the extension)
+# Build with the test gateway and run the full Playwright extension suite
+npm run build:extension -- --gateway=https://gateway.kareer.test
 npm run test:e2e
 ```
+
+With a default local build, Playwright can still run the local and OpenRouter
+tests. Tests that require managed Kareer AI are skipped until a gateway-enabled
+build is loaded.
 
 #### Capturing an ATS Bug Fixture
 If you encounter a form or ATS edge case that doesn't fill correctly:

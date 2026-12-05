@@ -81,6 +81,7 @@ export async function applyDelete(key) {
 
 // Official (--production) builds are Kareer AI only; your own OpenRouter key needs a self-built copy.
 export const BYOK_ENABLED = typeof KAREER_BYOK !== 'boolean' || KAREER_BYOK;
+const MANAGED_ENABLED = typeof KAREER_GATEWAY_URL !== 'string' || Boolean(KAREER_GATEWAY_URL);
 
 export async function writeSecret(apiKey) {
   const clean = BYOK_ENABLED && typeof apiKey === 'string' ? apiKey.trim() : '';
@@ -94,7 +95,9 @@ export async function clearSecret() {
 }
 
 export function cachedAiStatus(all) {
-  const mode = !BYOK_ENABLED ? 'managed' : all['kr:settings']?.aiMode || (all['kr:secrets']?.apiKey ? 'byok' : 'managed');
+  const mode = !MANAGED_ENABLED ? 'byok'
+    : !BYOK_ENABLED ? 'managed'
+    : all['kr:settings']?.aiMode || (all['kr:secrets']?.apiKey ? 'byok' : 'managed');
   if (mode === 'byok') return { mode, state: all['kr:secrets']?.apiKey ? 'ready' : 'activationNeeded' };
   const saved = all['kr:ai-status'] || {};
   const state = all['kr:secrets']?.licenseKey ? saved.state || 'loading' : 'activationNeeded';
