@@ -707,6 +707,7 @@ test('save, discard, archive, restore, and delete in the application workspace',
   await expect(library.getByRole('button', { name: 'Discarded role' })).toHaveCount(0);
   await newApplication.click();
   await workspace.getByLabel('Job title').fill('Saved role');
+  await workspace.getByLabel('Company', { exact: true }).fill('Original Company');
   await workspace.getByLabel('Job description').fill('Build JavaScript APIs.');
   await workspace.getByRole('button', { name: 'All applications' }).click();
   await workspace.getByRole('dialog', { name: 'Save job details?' }).getByRole('button', { name: 'Save application' }).click();
@@ -716,6 +717,13 @@ test('save, discard, archive, restore, and delete in the application workspace',
   await workspace.getByRole('button', { name: 'Generate cover letter' }).click();
   await expect(workspace.getByText('Document actions')).toBeVisible();
   const [record] = await message(workspace, 'list');
+  await workspace.getByRole('button', { name: 'Job details' }).click();
+  await workspace.getByLabel('Company', { exact: true }).fill('Corrected Company');
+  await workspace.locator('#save-application').click();
+  await expect(workspace.locator('#feedback')).toHaveText('Application saved.');
+  await workspace.reload();
+  await expect(workspace.getByLabel('Company', { exact: true })).toHaveValue('Corrected Company');
+  await expect(workspace.locator('#letter-context')).toContainText('Original Company');
   const sessionId = 'application-management-test';
   await kr.worker.evaluate(({ sessionId, job }) => chrome.storage.local.set({ [`kr:sessions:${sessionId}`]: { id: sessionId, job } }), { sessionId, job: record.job });
   const beforeArchive = await message(workspace, 'snapshot', { sessionId, persistRun: true });
@@ -742,7 +750,21 @@ test('save, discard, archive, restore, and delete in the application workspace',
   expect(restoredSession.materialsArchived).toBe(false);
   expect(restoredSession.materialRefs.coverLetter.id).toBe(record.id);
   expect((await message(workspace, 'snapshot', { sessionId, persistRun: true })).records.coverLetter.id).toBe(record.id);
+  await workspace.evaluate(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (request, callback) => {
+      if (request.type !== 'kr:materials' || request.operation !== 'save') return send(request, callback);
+      chrome.runtime.sendMessage = send;
+      return send(request, response => { window.releaseMaterialSave = () => callback(response); });
+    };
+  });
+  await workspace.getByLabel('Font', { exact: true }).selectOption('Roboto');
+  await workspace.getByRole('button', { name: 'Save now' }).click();
+  await workspace.waitForFunction(() => typeof window.releaseMaterialSave === 'function');
   await workspace.getByRole('button', { name: 'Delete cover letter' }).click();
+  await workspace.locator('#application-dialog').evaluate(dialog => {
+    dialog.addEventListener('close', () => queueMicrotask(window.releaseMaterialSave), { once: true });
+  });
   await workspace.getByRole('dialog').getByRole('button', { name: 'Delete cover letter' }).click();
   await expect(workspace.locator('#feedback')).toHaveText('Cover letter deleted.');
   expect((await message(workspace, 'snapshot', { sessionId, resumeRun: true })).records).toEqual({});
@@ -752,7 +774,12 @@ test('save, discard, archive, restore, and delete in the application workspace',
   await workspace.getByRole('button', { name: 'Saved role', exact: true }).click();
   await workspace.getByRole('button', { name: 'Tailor resume' }).click();
   await expect(workspace.getByText('Document actions')).toBeVisible();
-  const [resume] = await message(workspace, 'list');
+  const [{ id: resumeId }] = await message(workspace, 'list');
+  await workspace.getByRole('button', { name: 'Job details' }).click();
+  await workspace.getByLabel('Resume length').selectOption('2');
+  await expect.poll(async () => (await message(workspace, 'get', { id: resumeId })).options.pageTarget).toBe(2);
+  const resume = await message(workspace, 'get', { id: resumeId });
+  await workspace.getByRole('button', { name: 'Open document' }).click();
   await workspace.getByRole('button', { name: 'Regenerate resume' }).click();
   await workspace.getByRole('button', { name: 'Regenerate resume' }).click();
   await workspace.getByRole('button', { name: 'Discard result' }).click();

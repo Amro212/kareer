@@ -255,7 +255,7 @@ async function refreshLibrary() {
   paintLibrary();
   setBusy(busy);
 }
-function paperHeader(model) {
+function paperHeader(model, company) {
   $('document-paper').classList.toggle('letter-paper', model.kind === 'coverLetter');
   const name = document.createElement('p'); name.className = 'paper-name'; name.textContent = model.name;
   const contact = document.createElement('p'); contact.className = 'paper-contact';
@@ -268,7 +268,7 @@ function paperHeader(model) {
   $('letter-context').hidden = model.kind !== 'coverLetter';
   $('letter-context').replaceChildren();
   if (model.kind === 'coverLetter') {
-    for (const text of [new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), job.company].filter(Boolean)) {
+    for (const text of [new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), company].filter(Boolean)) {
       const p = document.createElement('p'); p.textContent = text; $('letter-context').append(p);
     }
   }
@@ -329,7 +329,7 @@ async function renderDocument(record) {
   const model = draft?.model || record.model;
   $('page-target').value = String(draft?.pageTarget || record.options?.pageTarget || 1);
   $('tone').value = record.options?.tone || 'professional'; $('length').value = record.options?.length || 'standard'; $('instructions').value = record.options?.instructions || '';
-  paperHeader(model);
+  paperHeader(model, record.job.company);
   setTypography(draft?.layout ?? record.options?.layout);
   delete $('editor-sections').dataset.ids;
   documentEditor = createMaterialEditor({ container: $('document-editor'), model,
@@ -635,7 +635,7 @@ function bindActions() {
   for (const id of ['job-title', 'job-company', 'job-description']) $(id).oninput = updateApplicationActions;
   for (const id of ['document-font', 'document-size', 'document-spacing']) $(id).onchange = updateTypography;
   $('reset-document-layout').onclick = () => { setTypography(); updateTypography(); };
-  $('page-target').onchange = () => { if (selected) updatePages(); };
+  $('page-target').onchange = () => { autosave?.change(); if (selected) updatePages(); };
   $('zoom').onchange = resizePaper; new ResizeObserver(resizePaper).observe($('editor-section'));
   $('proof-zoom').onchange = resizeProof; new ResizeObserver(resizeProof).observe($('pdf-preview'));
   $('undo').onclick = () => { documentEditor?.editor.chain().focus().undo().run(); updateHistory(); };
@@ -698,10 +698,12 @@ function bindActions() {
         title: `Delete this ${label}?`, description: `This permanently deletes this ${label} and its draft from Kareer.`,
         primary: `Delete ${label}`,
       }) !== 'accept') return;
-      autosave.dispose();
-      await autosave.tail.catch(() => {});
-      if (rewritePending) await request('cancelRewrite', { id: selected.id });
-      await request('delete', { id: selected.id, revision: selected.revision });
+      const coordinator = autosave;
+      coordinator.dispose();
+      await coordinator.tail.catch(() => {});
+      const { id, revision } = coordinator.record;
+      if (rewritePending) await request('cancelRewrite', { id });
+      await request('delete', { id, revision });
       await refreshLibrary(); await loadCurrentDocument(); deleted = true;
       feedback(`${label === 'resume' ? 'Resume' : 'Cover letter'} deleted.`);
     } finally {

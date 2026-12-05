@@ -88,6 +88,32 @@ test('combined autofill validates current parent and frame fields before parent 
   } finally { engine.destroy(); }
 });
 
+test('embedded repair sends validation messages without raw field values', async () => {
+  const error = { fieldId: 'email', message: 'Enter a valid email address.' };
+  const host = createGmHost();
+  setPlatform({ ...host, capabilities: { ...host.capabilities, crossFrame: true },
+    framesList: async () => [{ frameId: 7, isTop: false }],
+    frameCommand: async (_id, { action }) => {
+      if (action === 'stepState') return { adapter: 'ashby', pageType: 'application', signature: 'form', url: 'https://jobs.ashbyhq.com/example', errors: [{ ...error, currentValue: 'private input' }] };
+      if (action === 'scan') return { fields: [{ fieldId: 'email', label: 'Email', type: 'email' }] };
+      if (action === 'fill') return { results: [{ fieldId: 'email', status: 'failed' }] };
+      throw new Error(`Unexpected frame action: ${action}`);
+    },
+  });
+  const requests = [];
+  const engine = createApplicationEngine({ settleMs: 0, transitionMs: 0, answer: async (fields, context) => {
+    requests.push(context);
+    return workflowAnswers(fields);
+  } });
+  try {
+    await engine.start(job());
+    assert.equal(engine.session.status, 'paused');
+    await engine.start();
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[1].repairErrors, [error]);
+  } finally { engine.destroy(); }
+});
+
 test('Pause cancels pending combined submission validation', async () => {
   render('<form id="application">' + input() + '<button>Submit application</button></form>');
   document.querySelector('#name').value = 'Applicant';
