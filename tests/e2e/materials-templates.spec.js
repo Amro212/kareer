@@ -133,7 +133,7 @@ test('opening old saved letters upgrades actual preview and PDF/Word downloads',
   await expect(workspace.locator('.paper-letter p').nth(1)).toHaveText('I supported 10 services.');
   await workspace.locator('#pdf-preview').screenshot({ path: testInfo.outputPath('migrated-letter-preview.png') });
   for (const format of ['pdf', 'docx']) {
-    const download = workspace.waitForEvent('download'); await workspace.locator('#download-toggle').click(); await workspace.locator(`[data-download="${format}"]`).click();
+    const download = workspace.waitForEvent('download'); await workspace.locator(`[data-download="${format}"]`).click();
     const data = fs.readFileSync(await (await download).path());
     if (format === 'pdf') await assertPdf(data, 'coverLetter'); else await assertWord(data, 'coverLetter');
   }
@@ -172,11 +172,112 @@ test('reading an old document during regeneration does not masquerade as concurr
   await expect(workspace.locator('#generate')).toBeEnabled();
   const old = await legacyRecord('resume', { listingUrl: 'https://example.com/jobs/concurrent', title: 'Engineer', company: 'Acme', description: 'Build APIs.' });
   await seedRecord(kr, old);
-  const task = await request(workspace, 'start', { kind: 'resume', job: old.job });
+  const { applications: [application] } = await request(workspace, 'listApplications');
+  const task = await request(workspace, 'start', {
+    kind: 'resume', job: application.job, jobEdited: true, applicationRevision: application.revision,
+  });
   await expect.poll(() => kr.openrouter.requests.length).toBe(1);
-  await request(workspace, 'get', { id: old.id });
-  await expect.poll(async () => (await request(workspace, 'status', { id: task.id })).status, { timeout: 45000 }).not.toBe('running');
-  const finished = await request(workspace, 'status', { id: task.id }); expect(finished.status, finished.error).toBe('ready');
-  const current = await request(workspace, 'get', { id: old.id });
-  expect(current.model.summary).toBe('Updated wording for 10 services.'); expect(current.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
+  const duringGeneration = await request(workspace, 'get', { id: old.id });
+  expect(duringGeneration.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
+  await expect.poll(async () => (await request(workspace, 'status', { id: task.id })).status, { timeout: 45000 }).toBe('review');
+  const stillSaved = await request(workspace, 'get', { id: old.id });
+  expect(stillSaved.revision).toBe(duringGeneration.revision);
+  expect(stillSaved.model.summary).toBe(old.model.summary);
+  const candidate = await request(workspace, 'takeReview', { id: task.id });
+  const current = await request(workspace, 'replace', {
+    id: old.id, candidate, applicationRevision: application.revision,
+  });
+  expect(current.model.summary).toBe('Updated wording for 10 services.');
+  expect(current.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
+  expect((await request(workspace, 'get', { id: old.id })).revision).toBe(current.revision);
+});
+
+test('contact labels follow profile fields in the editor, PDF, and Word', async ({ kr }) => {
+  const links = {
+    linkedin: ['LinkedIn', 'https://example.com/jordan-avery/linkedin'],
+    github: ['GitHub', 'https://example.com/jordan-avery/github'],
+    portfolio: ['Portfolio', 'https://example.com/jordan-avery'],
+    website: ['Website', 'https://example.com/jordan-avery'],
+    additionalUrl: ['Additional link', 'https://example.com/contact'],
+    twitter: ['Twitter', 'https://example.com/jordan-avery/twitter'],
+    behance: ['Behance', 'https://example.com/jordan-avery/behance'],
+    dribbble: ['Dribbble', 'https://example.com/jordan-avery/dribbble'],
+  };
+  const pairs = Object.entries(links).filter(([key]) => key !== 'website').map(([, pair]) => pair);
+  const profileLinks = Object.fromEntries(Object.entries(links).map(([key, [, value]]) => [key, value]));
+  await kr.seed({ profile: { ...profile, ...profileLinks } });
+  const options = await kr.context.newPage();
+  await options.goto(kr.optionsUrl());
+  await options.locator('[data-profile-section=links] .profile-edit-button').click();
+  await options.locator('#pf-website').fill('');
+  await options.locator('#floating-save-btn').click();
+  await expect.poll(async () => (await kr.readStorage('kr:profile')).website).toBe('');
+  kr.openrouter.handler = body => {
+    const input = JSON.parse(body.messages.at(-1).content);
+    const output = input.kind === 'resume'
+      ? { summary: legacy.resume.summary, sections: [{ id: 'work1', bullets: legacy.resume.sections[0].bullets }] }
+      : { paragraphs: [legacy.coverLetter.paragraphs[0], `${legacy.name}\n${input.source.contact}`] };
+    return { choices: [{ message: { content: JSON.stringify(output) } }] };
+  };
+  const workspace = await kr.context.newPage();
+  const url = `chrome-extension://${kr.extensionId}/materials/index.html`;
+  await workspace.goto(`${url}?kind=resume`);
+  await expect(workspace.locator('#generate')).toBeEnabled();
+
+  async function checkLinks(record) {
+    await workspace.goto(`${url}?document=${encodeURIComponent(record.id)}`);
+    const anchors = workspace.locator('#paper-header a[href^="https://"]');
+    await expect(anchors).toHaveText(pairs.map(([label]) => label));
+    expect(await anchors.evaluateAll(nodes => nodes.map(node => [node.textContent, node.getAttribute('href')]))).toEqual(pairs);
+
+    const loading = getDocument({ data: bytes(record.files.pdf), isEvalSupported: false, useWasm: false });
+    try {
+      const sheet = await (await loading.promise).getPage(1);
+      const { items } = await sheet.getTextContent();
+      expect(items.map(item => item.str).join(' ')).toMatch(/LinkedIn.*GitHub.*Portfolio.*Additional link.*Twitter.*Behance.*Dribbble/);
+      const targets = (await sheet.getAnnotations()).map(annotation => annotation.url);
+      for (const [, destination] of pairs) expect(targets).toContain(destination);
+      expect(targets.filter(url => url === profileLinks.portfolio)).toHaveLength(1);
+    } finally { await loading.destroy(); }
+
+    const zip = await JSZip.loadAsync(bytes(record.files.docx));
+    const part = record.kind === 'resume' ? 'document' : 'header1';
+    const xml = await zip.file(`word/${part}.xml`).async('string');
+    const relationships = await zip.file(`word/_rels/${part}.xml.rels`).async('string');
+    for (const [label, destination] of pairs) {
+      expect(xml).toContain(`>${label}<`);
+      expect(relationships).toContain(`Target="${destination}"`);
+    }
+  }
+
+  for (const kind of ['resume', 'coverLetter']) {
+    const job = { listingUrl: `https://example.com/jobs/new-${kind}`, title: 'Engineer', description: 'Build APIs.' };
+    const task = await request(workspace, 'start', { kind, job });
+    await expect.poll(async () => (await request(workspace, 'status', { id: task.id })).status).toBe('ready');
+    const fresh = await request(workspace, 'get', { id: task.documentId });
+    await checkLinks(fresh);
+
+    const legacyJob = { ...job, listingUrl: `https://example.com/jobs/old-${kind}` };
+    const old = await legacyRecord(kind, legacyJob);
+    const contact = [legacy.contact, ...Object.values(profileLinks)].join(' · ');
+    await seedRecord(kr, { ...old, templateVersion: 10, model: { ...old.model, contact }, source: { ...old.source, contact } });
+    if (kind === 'resume') {
+      await request(workspace, 'putDraft', { id: old.id, revision: old.revision, pageTarget: 1, model: { ...old.model, summary: 'Unsaved draft wording.' } });
+    }
+    const migrated = await request(workspace, 'get', { id: old.id });
+    expect(migrated.templateVersion).toBe(MATERIAL_TEMPLATE_VERSION);
+    if (kind === 'resume') {
+      expect(await request(workspace, 'getDraft', { id: old.id })).toMatchObject({
+        conflict: false, model: { summary: 'Unsaved draft wording.' },
+      });
+    }
+    await checkLinks(migrated);
+    await workspace.emulateMedia({ colorScheme: kind === 'resume' ? 'light' : 'dark' });
+    await workspace.locator('#delete-document').click();
+    const confirm = workspace.locator('#application-dialog-primary');
+    await expect(confirm).toHaveCSS('color', 'rgb(255, 254, 250)');
+    await expect(confirm).toHaveCSS('background-color', 'rgb(154, 52, 18)');
+    await workspace.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  }
+  expect(kr.openrouter.requests).toHaveLength(2);
 });

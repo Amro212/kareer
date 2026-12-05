@@ -612,7 +612,8 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
           } else if (step.primary && step.lateRequests++ >= 2) throw new Error('Embedded dynamic field limit reached. Review manually.');
           status('running',`Resolving ${missing.length} embedded fields.`);
           for (const field of missing) step.questions[key(field)]=questionIdentity(field);
-          const response=await answer(missing,{jobContext:session.job,onAiFailure,onCreditReceipt,...(retry?{repairErrors:state.errors,allowSearch:false}:{})});
+          const repair = retry ? { repairErrors: state.errors.map(({ currentValue, ...error }) => error), allowSearch: false } : {};
+          const response=await answer(missing,{jobContext:session.job,onAiFailure,onCreditReceipt,...repair});
           if (!current()) return true;
           await refresh();
           for (const entry of response.answers) step.answers[entry.fieldId]=entry;

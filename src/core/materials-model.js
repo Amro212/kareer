@@ -13,6 +13,19 @@ export function materialJobKey(job) {
   return job.jobId ? `${parsed.origin}:id:${job.jobId}` : `url:${parsed.href}`;
 }
 
+export function materialContactFields(profile = {}) {
+  const fields = [
+    { value: text(profile.email) },
+    { value: text(profile.phone) },
+    { value: [profile.city, profile.stateProvince, profile.country].map(text).filter(Boolean).join(', ') },
+    ...Object.entries({
+      linkedin: 'LinkedIn', github: 'GitHub', portfolio: 'Portfolio', website: 'Website',
+      additionalUrl: 'Additional link', twitter: 'Twitter', behance: 'Behance', dribbble: 'Dribbble',
+    }).map(([key, label]) => ({ value: text(profile[key]), label })),
+  ];
+  return fields.filter(field => field.value);
+}
+
 export function buildMaterialSource(profile = {}) {
   const sections = [];
   for (const [key, category, heading, facts] of [
@@ -34,21 +47,10 @@ export function buildMaterialSource(profile = {}) {
   }
   const skills = (profile.skills || []).filter(s => typeof s === 'string' || s.enabled !== false).map(s => text(typeof s === 'string' ? s : s.name || s.skill)).filter(Boolean);
   if (skills.length) sections.push({ id: 'skills', category: 'Skills', heading: 'Skills', facts: '', bullets: skills, protected: true });
+  const contactFields = materialContactFields(profile);
   return {
     kind: 'resume', name: text(profile.fullName || [profile.firstName, profile.lastName].filter(Boolean).join(' ')),
-    contact: [
-      profile.email,
-      profile.phone,
-      [profile.city, profile.stateProvince, profile.country].filter(Boolean).join(', '),
-      profile.linkedin,
-      profile.github,
-      profile.portfolio,
-      profile.website,
-      profile.additionalUrl,
-      profile.twitter,
-      profile.behance,
-      profile.dribbble,
-    ].filter(Boolean).join(' · '),
+    contact: contactFields.map(field => field.value).join(' · '), contactFields,
     summary: '', sections, text: '', notes: text(profile.applicantNotes),
   };
 }
@@ -71,13 +73,16 @@ export function mergeMaterialRewrite(current, output, path) {
 export function validateMaterial(kind, output, source) {
   if (!MATERIAL_KINDS.includes(kind)) throw new Error('Unknown document kind.');
   if (!output || typeof output !== 'object') throw new Error('AI returned invalid document data.');
+  const identity = { kind, name: source.name, contact: source.contact,
+    ...(source.contactFields && { contactFields: source.contactFields }),
+  };
   if (kind === 'coverLetter') {
     if (!Array.isArray(output.paragraphs) || !output.paragraphs.length || output.paragraphs.length > 30 || output.paragraphs.some(p => typeof p !== 'string')) throw new Error('Cover letter paragraphs are empty or invalid.');
     const paragraphs = output.paragraphs.flatMap(p => p.replace(/\r\n?/g, '\n').split(/\n\s*\n/)).map(text).filter(Boolean);
     if (!paragraphs.length) throw new Error('Cover letter is empty.');
     // Legacy AI output repeated the letterhead as its final signature block.
     if (source.contact && paragraphs.at(-1) === `${source.name}\n${source.contact}`) paragraphs[paragraphs.length - 1] = source.name;
-    return { kind, name: source.name, contact: source.contact, paragraphs };
+    return { ...identity, paragraphs };
   }
   if (!Array.isArray(output.sections) || !output.sections.length || output.sections.length > 100) throw new Error('Resume sections are empty or invalid.');
   const ids = new Set(['summary']);
@@ -102,7 +107,7 @@ export function validateMaterial(kind, output, source) {
   });
   if (!sections.length) throw new Error('Resume sections are empty or invalid.');
   const summary = text(output.summary);
-  return { kind, name: source.name, contact: source.contact, summary, sections };
+  return { ...identity, summary, sections };
 }
 
 export function materialText(document) {

@@ -203,10 +203,14 @@ test('document outline has room for section titles and keeps the canvas usable a
     await page.setViewportSize({ width, height: 1000 });
     const outline = await page.locator('.document-outline').boundingBox();
     const canvas = await page.locator('.document-stage').boundingBox();
-    if (width > 1000) {
+    if (width > 1250) {
       expect(outline.width).toBeGreaterThanOrEqual(200);
       expect(outline.width).toBeLessThanOrEqual(240);
       expect(canvas.width).toBeGreaterThan(600);
+    } else if (width > 760) {
+      const controls = await page.locator('#editor-actions').boundingBox();
+      expect(Math.abs(outline.width - canvas.width - controls.width)).toBeLessThan(2);
+      expect(canvas.width).toBeGreaterThan(width >= 1100 ? 600 : 420);
     } else {
       expect(Math.abs(outline.width - canvas.width)).toBeLessThan(2);
     }
@@ -240,7 +244,8 @@ test('workspace layouts fit desktop, compact and narrow widths; keyboard focus a
   }
   await page.locator('#new-job').click();
   await expect(page.locator('#job-title')).toBeFocused();
-  expect(await page.locator('#job-description').evaluate(el => el.getBoundingClientRect().height)).toBe(160);
+  expect(await page.locator('#job-description').evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(215);
+  await expect(page.getByLabel('Writing instructions')).toBeVisible();
 });
 
 test('empty Profile, validation, skill edits and Cancel keep an honest overview', async ({ kr }) => {
@@ -286,7 +291,7 @@ test('Profile and Materials startup failures have working retry controls', async
   await materials.addInitScript(() => {
     const send = chrome.runtime.sendMessage.bind(chrome.runtime);
     chrome.runtime.sendMessage = (message, callback) => {
-      if (message.type === 'kr:materials' && message.operation === 'list') {
+      if (message.type === 'kr:materials' && message.operation === 'listApplications') {
         chrome.runtime.sendMessage = send;
         callback({ error: 'Library temporarily unavailable.' });
       } else return send(message, callback);

@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { zipDirectory } from './zip.js';
+import { additionalFontSources } from '../src/targets/extension/materials/layout.js';
 import { TOKENS, FONT_FILES, fontFaceCSS, VISUAL_NAME } from '../src/core/theme.js';
 import { STAGING_GATEWAY_ORIGIN, PRODUCTION_GATEWAY_ORIGIN } from '../src/core/endpoints.js';
 
@@ -260,9 +261,15 @@ function writeExtensionStaticFiles(pkg, browser) {
     fs.mkdirSync(path.join(outDir, 'materials', 'fonts'), { recursive: true });
     fs.writeFileSync(path.join(outDir, 'materials', 'fonts', file), Buffer.from(bytes, 'base64'));
   }
+  for (const family of Object.values(additionalFontSources)) {
+    for (const font of Object.values(family)) {
+      fs.copyFileSync(path.join(rootDir, 'node_modules', font), path.join(outDir, 'materials', 'fonts', path.basename(font)));
+    }
+  }
   const licenseDir = path.join(outDir, 'materials', 'licenses');
   fs.mkdirSync(licenseDir, { recursive: true });
   fs.copyFileSync(path.join(extDir, 'materials', 'Roboto-OFL.txt'), path.join(licenseDir, 'Roboto-OFL.txt'));
+  fs.copyFileSync(path.join(rootDir, 'node_modules', 'pdfjs-dist', 'standard_fonts', 'LICENSE_LIBERATION'), path.join(licenseDir, 'Liberation-LICENSE.txt'));
   for (const file of ['CMU-OFL.txt', 'Charter-LICENSE.txt', 'README.txt']) {
     fs.copyFileSync(path.join(extDir, 'materials', 'fonts', file), path.join(licenseDir, file));
   }

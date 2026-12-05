@@ -1,11 +1,17 @@
+import { documentLayout } from './layout.js';
+
 /** Serial I/O, live typing. Export acknowledgements never replace the editor. */
 export class MaterialAutosave {
   constructor({ record, draft, read, request, onState, onCompiled, draftDelay = 400, compileDelay = 1600 }) {
     Object.assign(this, { record, read, request, onState, onCompiled, draftDelay, compileDelay });
     this.liveRead = read;
     this.draftRevision = draft?.revision || null;
-    this.persisted = draft ? JSON.stringify({ model: draft.model, pageTarget: draft.pageTarget }) : JSON.stringify(read());
-    this.compiled = JSON.stringify({ model: record.model, pageTarget: record.options?.pageTarget || 1 });
+    const initial = read();
+    const signature = (model, pageTarget, layout) => JSON.stringify({ model, pageTarget,
+      ...(initial.layout && { layout: documentLayout(record.kind || model.kind, layout) }),
+    });
+    this.persisted = draft ? signature(draft.model, draft.pageTarget, draft.layout ?? record.options?.layout) : JSON.stringify(initial);
+    this.compiled = signature(record.model, record.options?.pageTarget || 1, record.options?.layout);
     this.tail = Promise.resolve();
     this.disposed = false;
     this.error = null;

@@ -1,11 +1,12 @@
 import { api, sendMessage } from '../shared/browser.js';
 import { MSG } from '../shared/protocol.js';
-import { decodeMaterial } from '../shared/binary.js';
-import { materialJobKey, buildMaterialSource } from '../../../core/materials-model.js';
+import { decodeMaterial, decodeDocument } from '../shared/binary.js';
+import { materialJobKey, buildMaterialSource, materialText } from '../../../core/materials-model.js';
 import { APP_VERSION } from '../../../core/constants.js';
 import { previewPdf, setupPdfWorker } from './import.js';
 import { createMaterialEditor } from './editor.js';
 import { editorSections, rewriteText } from './editor-model.js';
+import { defaultDocumentFont, documentFonts, documentLayout } from './layout.js';
 import { MaterialAutosave } from './autosave.js';
 import { formatContactRuns } from './document-format.js';
 import { renderApplicationLibrary } from './library.js';
@@ -18,13 +19,17 @@ let sessionId = originalSessionId, originJobKey = '', kind = query.get('kind') =
 let job = { localId: crypto.randomUUID(), title: '', company: '', description: '' }, selected = null, task = null, records = [];
 let documentEditor, autosave, busy = false, switching = false, proof = false, rewritePending = false, previewVersion = 0;
 let focusAfterSwitch;
+let applications = [], archivedView = false, reviewing = false;
+const currentApplication = () => applications.find(app => app.id === `application:${materialJobKey(job)}`);
+const isArchived = () => Boolean(currentApplication()?.archived);
+const labelForKind = () => kind === 'resume' ? 'resume' : 'cover letter';
 let exportState = 'saved';
 let saveErrorFeedback = '';
 
 async function request(operation, input = {}) {
   const result = await sendMessage({ type: MSG.MATERIALS, operation, input });
   if (result?.error && !result.status) throw new Error(result.error);
-  return ['get', 'save'].includes(operation) ? decodeMaterial(result) : result;
+  return ['get', 'save', 'replace'].includes(operation) ? decodeMaterial(result) : result;
 }
 function feedback(message, error = false) {
   for (const id of ['feedback', 'library-feedback']) {
@@ -33,16 +38,66 @@ function feedback(message, error = false) {
   }
 }
 const readJob = () => ({ ...job, title: $('job-title').value.trim(), company: $('job-company').value.trim(), description: $('job-description').value.trim() });
-const options = () => ({ pageTarget: Number($('page-target').value), tone: $('tone').value, length: $('length').value, instructions: $('instructions').value.trim() });
-const readDraft = () => ({ model: documentEditor.model(), pageTarget: Number($('page-target').value) });
+const readLayout = () => documentLayout(kind, {
+  font: $('document-font').value, size: $('document-size').value, spacing: $('document-spacing').value,
+});
+const options = () => ({ pageTarget: Number($('page-target').value), tone: $('tone').value,
+  length: $('length').value, instructions: $('instructions').value.trim(), layout: readLayout() });
+const readDraft = () => ({ model: documentEditor.model(), pageTarget: Number($('page-target').value), layout: readLayout() });
+function paintTypography() {
+  const { font, size, spacing } = readLayout();
+  const paper = $('document-paper');
+  paper.dataset.font = font;
+  paper.style.setProperty('--paper-body-size', `${size * 4 / 3}px`);
+  paper.style.setProperty('--paper-section-size', `${(size + 3) * 4 / 3}px`);
+  paper.style.setProperty('--paper-bullet-size', `${(size - 1) * 4 / 3}px`);
+  paper.style.setProperty('--paper-spacing', String(spacing));
+}
+function setTypography(layout) {
+  const { font, size, spacing } = documentLayout(kind, layout);
+  const letter = kind === 'coverLetter';
+  const defaultFont = defaultDocumentFont(kind);
+  $('document-font').replaceChildren(new Option(`${defaultFont} (default)`, ''),
+    ...documentFonts.filter(family => family !== defaultFont).map(family => new Option(family)));
+  $('document-font').value = font;
+  $('document-size').replaceChildren(...(letter ? [11, 12, 13, 14] : [9, 10, 11, 12, 13])
+    .map(value => new Option(`${value} pt`, value)));
+  $('document-size').value = String(size);
+  $('document-spacing').value = String(spacing);
+  paintTypography();
+}
+function updateTypography() {
+  paintTypography();
+  resizePaper();
+  autosave?.change();
+}
+const jobChanged = () => {
+  const current = readJob();
+  return ['title', 'company', 'description'].some(field => current[field] !== (job[field] || ''));
+};
+function updateApplicationActions() {
+  const archived = isArchived();
+  $('archived-context').hidden = !archived;
+  $('generate').hidden = archived;
+  $('generation-cost').hidden = archived;
+  $('save-application').hidden = archived;
+  $('save-application').textContent = currentApplication() ? 'Save job details' : 'Save application';
+  $('save-application').disabled = busy || !jobChanged();
+  $('document-actions').hidden = archived;
+}
 function showView(view) {
   for (const name of ['prepare', 'edit']) $(name + '-panel').hidden = name !== view;
   $('view-prepare').setAttribute('aria-expanded', String(view === 'prepare'));
   $('editor-actions').hidden = !selected || view !== 'edit';
   $('view-edit').hidden = view !== 'prepare' || !selected;
-  $('delete-document').hidden = !selected;
+  $('delete-document').textContent = `Delete ${labelForKind()}`;
+  $('prepare-regeneration').textContent = `Regenerate ${labelForKind()}`;
+  updateApplicationActions();
   $('generate').textContent = selected ? kind === 'resume' ? 'Regenerate resume' : 'Regenerate cover letter' : kind === 'resume' ? 'Tailor resume' : 'Generate cover letter';
   $('generate').title = `Uses ${CREDITS.costs.document} Kareer AI credits`;
+  $('generation-cost').textContent = selected
+    ? `With Kareer AI, regenerating uses ${CREDITS.costs.document} credits. You can review the result before replacing the saved document.`
+    : `Each completed draft uses ${CREDITS.costs.document} credits with Kareer AI.`;
   if (view === 'edit') requestAnimationFrame(resizePaper);
 }
 
@@ -54,7 +109,6 @@ function showWorkspace() {
 function showLibrary(focus = true) {
   $('materials-library').hidden = false;
   $('application-workspace').hidden = true;
-  $('download-menu').close();
   const url = new URL(location.href);
   url.searchParams.set('view', 'library');
   history.replaceState(null, '', url);
@@ -62,9 +116,14 @@ function showLibrary(focus = true) {
 }
 
 function paintLibrary() {
+  $('active-applications').setAttribute('aria-pressed', String(!archivedView));
+  $('archived-applications').setAttribute('aria-pressed', String(archivedView));
   renderApplicationLibrary({
     container: $('application-list'),
     records,
+    applications,
+    archived: archivedView,
+    onManage: (operation, app) => void manageApplication(operation, app).catch(error => feedback(error.message, true)),
     search: $('application-search').value,
     onOpen: (next, nextKind) => {
       void switchDocument(async () => {
@@ -84,6 +143,7 @@ async function openLibrary() {
 }
 
 async function newApplication() {
+  archivedView = false;
   await selectJob({ localId: crypto.randomUUID(), title: '', company: '', description: '' }, false);
   await switchKind(kind);
   feedback('');
@@ -93,8 +153,19 @@ async function newApplication() {
 function setBusy(value) {
   busy = value;
   for (const control of document.querySelectorAll('#prepare-panel button, #prepare-panel input, #prepare-panel textarea, #prepare-panel select, .tabs button, #view-prepare, #view-edit, #new-job, #start-new-application, #materials-home, #back-to-library, #delete-document, #application-list button, #application-search')) control.disabled = value;
+  for (const control of document.querySelectorAll('#editor-actions button, #edit-mode, #proof-toggle, #restore-application, .library-controls button, #prepare-panel textarea, #prepare-panel input, #prepare-panel select')) control.disabled = value;
+  for (const control of document.querySelectorAll('.workspace-actions summary')) {
+    control.tabIndex = value ? -1 : 0;
+    control.setAttribute('aria-disabled', String(value));
+    if (value) control.parentElement.open = false;
+  }
+  for (const id of ['job-title', 'job-company', 'job-description']) $(id).readOnly = isArchived();
   $('cancel').disabled = false;
-  documentEditor?.editor.setEditable(!value, false);
+  $('save-document').hidden = isArchived();
+  $('typography-actions').hidden = isArchived();
+  $('document-layout').disabled = value;
+  updateApplicationActions();
+  documentEditor?.editor.setEditable(!value && !isArchived(), false);
 }
 function activeSection(id) {
   for (const button of $('editor-sections').querySelectorAll('button')) {
@@ -111,8 +182,8 @@ function saveState(state, error) {
   const label = { saving: 'Saving…', draft: 'Saved locally · preparing downloads', compiling: 'Preparing downloads…', saved: 'Saved locally', error: 'Save needs attention' }[state];
   $('document-status').textContent = selected ? label : '';
   $('document-status').className = state === 'error' ? 'status-error' : state === 'saved' || state === 'draft' ? 'status-saved' : 'status-unsaved';
-  $('preview-status').textContent = state === 'saved' ? 'Current export · exact page breaks' : 'Last completed export · updating after edits';
-  if (state === 'error') $('preview-status').textContent = 'Last completed export · latest edits need an update';
+  $('preview-status').textContent = state === 'saved' ? '' : 'Showing the last completed PDF while the export updates.';
+  if (state === 'error') $('preview-status').textContent = 'Showing the last completed PDF. Save your edits to update it.';
   if (selected) updatePages();
   $('discard-draft').hidden = state !== 'error';
   if (state === 'saved' && saveErrorFeedback && $('feedback').textContent === saveErrorFeedback) {
@@ -138,20 +209,20 @@ function updatePages() {
   const count = `${selected.pages} page${selected.pages === 1 ? '' : 's'}`;
   const current = exportState === 'saved';
   $('export-page-count').textContent = current ? `PDF · ${count}` : `Last PDF · ${count} · ${exportState === 'error' ? 'needs update' : 'updating'}`;
-  $('page-count').textContent = count + (current ? '' : ' · last export');
   const overflow = kind === 'resume' && selected.pages > Number($('page-target').value);
   $('overflow-status').hidden = !overflow;
-  $('overflow-status').textContent = `${current ? 'PDF' : 'Last PDF'}: ${selected.pages} pages · Your ${$('page-target').value}-page target is exceeded. Shorten the text or choose two pages in Prepare. All text is preserved.`;
+  $('overflow-status').textContent = `${current ? 'PDF' : 'Last PDF'}: ${selected.pages} pages · Your ${$('page-target').value}-page target is exceeded. Adjust the typography, shorten the text, or choose two pages in Job details. All text is preserved.`;
 }
 function resizeProof() {
   const container = $('pdf-preview');
   if (!proof || !container.clientWidth) return;
+  const zoom = $('proof-zoom').value;
   for (const figure of container.querySelectorAll('.pdf-page')) {
     const canvas = figure.querySelector('canvas');
-    const width = $('proof-zoom').value === 'page'
-      ? Math.min(container.clientWidth, Math.max(120, container.clientHeight - 44) * canvas.width / canvas.height)
-      : container.clientWidth;
+    const fitted = Math.min(container.clientWidth, Math.max(120, container.clientHeight - 44) * canvas.width / canvas.height);
+    const width = zoom === 'actual' ? 816 : zoom === 'page' ? fitted : container.clientWidth;
     figure.style.width = `${width}px`;
+    figure.style.maxWidth = zoom === 'actual' ? 'none' : '';
   }
 }
 async function renderProof() {
@@ -164,30 +235,31 @@ async function renderProof() {
   }
   finally { if (version === previewVersion) $('pdf-preview').setAttribute('aria-busy', 'false'); }
 }
-async function toggleProof() {
-  proof = !proof;
+async function setProof(next) {
+  if (proof === next) return;
+  proof = next;
+  $('editor-layout').classList.toggle('showing-proof', proof);
   $('proof-toggle').setAttribute('aria-pressed', String(proof));
-  $('proof-toggle').textContent = proof ? 'Back to editing' : 'PDF proof';
+  $('edit-mode').setAttribute('aria-pressed', String(!proof));
   $('proof-panel').hidden = !proof; $('editor-section').hidden = proof;
   $('editor-zoom-control').hidden = proof; $('proof-zoom-control').hidden = !proof;
   $('undo').hidden = proof; $('redo').hidden = proof;
-  $('canvas-hint').textContent = proof ? 'Exact PDF layout' : 'Click text to edit';
   if (proof) {
     // Show the last good export while the latest edits compile; never call it current.
     await renderProof();
-    try { await autosave.flush(); } catch (error) { feedback(error.message, true); }
+    try { await autosave?.flush(); } catch (error) { feedback(error.message, true); }
   } else resizePaper();
 }
 async function refreshLibrary() {
-  records = await request('list');
+  ({ applications, documents: records } = await request('listApplications'));
   paintLibrary();
   setBusy(busy);
 }
-function paperHeader(model) {
+function paperHeader(model, company) {
   $('document-paper').classList.toggle('letter-paper', model.kind === 'coverLetter');
   const name = document.createElement('p'); name.className = 'paper-name'; name.textContent = model.name;
   const contact = document.createElement('p'); contact.className = 'paper-contact';
-  for (const run of formatContactRuns(model.contact)) {
+  for (const run of formatContactRuns(model.contact, model.contactFields)) {
     const el = document.createElement(run.link ? 'a' : 'span'); el.textContent = run.text;
     if (run.link) { el.href = run.link; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
     contact.append(el);
@@ -196,7 +268,7 @@ function paperHeader(model) {
   $('letter-context').hidden = model.kind !== 'coverLetter';
   $('letter-context').replaceChildren();
   if (model.kind === 'coverLetter') {
-    for (const text of [new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), job.company].filter(Boolean)) {
+    for (const text of [new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), company].filter(Boolean)) {
       const p = document.createElement('p'); p.textContent = text; $('letter-context').append(p);
     }
   }
@@ -210,14 +282,14 @@ function paintOutline(model) {
   for (const section of editorSections(model).filter(s => ids.includes(s.id))) {
     const button = document.createElement('button'); button.className = 'secondary'; button.dataset.editorSection = section.id; button.textContent = section.label; button.title = section.label;
     if (section.category && section.category !== section.label) { const small = document.createElement('small'); small.textContent = section.category; button.append(small); }
-    button.onclick = () => { if (proof) void toggleProof(); documentEditor.focusSection(section.id); activeSection(section.id); };
+    button.onclick = () => { if (proof) void setProof(false); documentEditor.focusSection(section.id); activeSection(section.id); };
     $('editor-sections').append(button);
   }
   if (current && ids.includes(current)) activeSection(current);
 }
 function removeSection(model, id) {
   const ids = documentEditor.sectionIds();
-  if (busy || rewritePending) return;
+  if (busy || rewritePending || isArchived()) return;
   if (ids.length <= 2) { feedback('Keep at least one section besides the summary.', true); return; }
   const label = editorSections(model).find(s => s.id === id)?.label || 'Section';
   const next = ids[ids.indexOf(id) + 1] || ids[ids.indexOf(id) - 1];
@@ -238,9 +310,13 @@ async function renderDocument(record) {
   if (record) url.searchParams.set('document', record.id); else url.searchParams.delete('document');
   if (sessionId) url.searchParams.set('session', sessionId); else url.searchParams.delete('session');
   url.searchParams.delete('job');
+  if (currentApplication()) url.searchParams.set('application', currentApplication().id);
+  else url.searchParams.delete('application');
   url.searchParams.delete('view');
   history.replaceState(null, '', url);
-  $('proof-toggle').setAttribute('aria-pressed', 'false'); $('proof-toggle').textContent = 'PDF proof';
+  $('editor-layout').classList.remove('showing-proof');
+  $('proof-toggle').setAttribute('aria-pressed', 'false'); $('edit-mode').setAttribute('aria-pressed', 'true');
+  $('preview-status').textContent = '';
   $('proof-panel').hidden = true; $('editor-section').hidden = false;
   $('editor-zoom-control').hidden = false; $('proof-zoom-control').hidden = true;
   $('undo').hidden = false; $('redo').hidden = false;
@@ -248,12 +324,13 @@ async function renderDocument(record) {
   $('editor-actions').hidden = !record;
   $('document-status').textContent = ''; $('discard-draft').hidden = true;
   $('pdf-preview').replaceChildren(); $('pdf-preview').setAttribute('aria-busy', 'false');
-  if (!record) return;
-  const draft = await request('getDraft', { id: record.id });
+  if (!record) { setTypography(); return; }
+  const draft = isArchived() ? null : await request('getDraft', { id: record.id });
   const model = draft?.model || record.model;
   $('page-target').value = String(draft?.pageTarget || record.options?.pageTarget || 1);
   $('tone').value = record.options?.tone || 'professional'; $('length').value = record.options?.length || 'standard'; $('instructions').value = record.options?.instructions || '';
-  paperHeader(model);
+  paperHeader(model, record.job.company);
+  setTypography(draft?.layout ?? record.options?.layout);
   delete $('editor-sections').dataset.ids;
   documentEditor = createMaterialEditor({ container: $('document-editor'), model,
     onUpdate: () => { paintOutline(model); autosave?.change(); updateHistory(); resizePaper(); }, onSelection: activeSection,
@@ -261,6 +338,13 @@ async function renderDocument(record) {
     onRemove: id => removeSection(model, id),
   });
   paintOutline(model);
+  if (isArchived()) {
+    documentEditor.editor.setEditable(false, false);
+    $('save-document').hidden = true;
+    exportState = 'saved';
+    activeSection(editorSections(model)[0].id); updatePages(); resizePaper();
+    return;
+  }
   const coordinator = new MaterialAutosave({ record, draft, read: readDraft,
     request: (operation, input) => request(operation, { ...input, sessionId }), onState: saveState,
     onCompiled: saved => { selected = saved; updatePages(); void renderProof().catch(error => feedback(error.message, true)); },
@@ -292,12 +376,21 @@ async function leaveDraft() {
     });
   }
 }
-async function switchDocument(action) {
+async function switchDocument(action, { leavingJob = false } = {}) {
   if (busy || switching) return;
   switching = true;
   const previous = autosave;
   try {
     setBusy(true);
+    if (leavingJob && !$('application-workspace').hidden && !isArchived() && jobChanged()) {
+      const choice = await applicationDialog({
+        title: 'Save job details?',
+        description: 'You have unsaved changes to this application.',
+        primary: currentApplication() ? 'Save job details' : 'Save application', discard: true,
+      });
+      if (choice === 'accept') await saveApplication();
+      else if (choice !== 'discard') return;
+    }
     if (!await leaveDraft()) return;
     // A persisted but unexportable draft can still be left and recovered later.
     // Successful exports update the next Autofill before switching context.
@@ -321,7 +414,7 @@ function updateJobContext() {
   $('company-heading').title = job.company || '';
 }
 async function selectJob(next, load = true) {
-  job = next;
+  job = applications.find(app => app.id === `application:${materialJobKey(next)}`)?.job || next;
   sessionId = originJobKey && materialJobKey(job) === originJobKey ? originalSessionId : null;
   $('job-title').value = job.title || ''; $('job-company').value = job.company || ''; $('job-description').value = job.description || '';
   updateJobContext();
@@ -339,14 +432,99 @@ async function switchKind(next) {
   $('page-control').hidden = kind !== 'resume'; $('tone-control').hidden = kind === 'resume'; $('length-control').hidden = kind === 'resume';
   feedback(''); await loadCurrentDocument();
 }
+function applicationDialog({ title, description, primary, discard = false }) {
+  const dialog = $('application-dialog');
+  $('application-dialog-title').textContent = title;
+  $('application-dialog-description').textContent = description;
+  $('application-dialog-primary').textContent = primary;
+  $('application-dialog-primary').className = primary.startsWith('Delete') ? 'destructive-confirmation' : '';
+  $('application-dialog-discard').hidden = !discard;
+  $('application-dialog-cancel').textContent = discard ? 'Keep editing' : 'Cancel';
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+}
+async function saveApplication() {
+  const next = readJob();
+  const application = await request('saveApplication', { job: next, revision: currentApplication()?.revision ?? null });
+  applications = [...applications.filter(app => app.id !== application.id), application];
+  await selectJob(application.job, false);
+  const url = new URL(location.href);
+  url.searchParams.set('application', application.id);
+  history.replaceState(null, '', url);
+  updateApplicationActions();
+  feedback('Application saved.');
+}
+async function manageApplication(operation, app) {
+  if (busy || !app) return;
+  const deleting = operation === 'deleteApplication';
+  setBusy(true);
+  try {
+    if (deleting && await applicationDialog({
+      title: `Delete ${app.job.title || 'this application'}?`,
+      description: 'This permanently deletes the application and its generated documents from Kareer. Any application already sent to an employer is unaffected.',
+      primary: 'Delete application',
+    }) !== 'accept') return;
+    await request(operation, { id: app.id, revision: app.revision, archived: !app.archived });
+    if ($('materials-library').hidden) {
+      archivedView = false;
+      await refreshLibrary();
+      await loadCurrentDocument();
+      focusAfterSwitch = $('view-prepare');
+    } else {
+      await refreshLibrary();
+      $('library-heading').focus();
+    }
+    feedback(deleting ? 'Application deleted.' : app.archived ? 'Application restored to Active.' : 'Application moved to Archived.');
+  } finally {
+    setBusy(false);
+    if (focusAfterSwitch) { focusAfterSwitch.focus(); focusAfterSwitch = null; }
+  }
+}
+async function reviewReplacement({ preview, ...candidate }, id, applicationRevision) {
+  const dialog = $('replacement-dialog'), replace = $('replace-document'), discard = $('discard-result');
+  const pages = $('replacement-preview');
+  pages.replaceChildren();
+  pages.setAttribute('aria-busy', 'true');
+  $('replacement-text').textContent = materialText(candidate.model);
+  $('replacement-text').parentElement.open = false;
+  $('replacement-error').textContent = '';
+  reviewing = true;
+  let record, showing = true;
+  dialog.oncancel = event => { event.preventDefault(); if (!replace.disabled) dialog.close(); };
+  discard.onclick = () => dialog.close();
+  replace.onclick = async () => {
+    replace.disabled = discard.disabled = true;
+    try {
+      record = await request('replace', { id, candidate, applicationRevision, sessionId });
+      dialog.close();
+    } catch (error) {
+      $('replacement-error').textContent = error.message;
+    } finally { replace.disabled = discard.disabled = false; }
+  };
+  dialog.showModal();
+  void previewPdf(decodeDocument(preview).buffer, pages, { isCurrent: () => showing && dialog.open }).catch(() => {
+    if (showing && dialog.open) {
+      $('replacement-error').textContent = 'The PDF preview could not load. You can still read the document text.';
+      $('replacement-text').parentElement.open = true;
+    }
+  }).finally(() => { if (showing && dialog.open) pages.setAttribute('aria-busy', 'false'); });
+  await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+  showing = reviewing = false;
+  pages.replaceChildren();
+  $('replacement-text').textContent = '';
+  replace.onclick = null;
+  return record;
+}
 async function generate() {
   if (task?.status === 'running') return;
-  job = readJob();
-  if (!job.description) { feedback('Paste the job description first.', true); $('job-description').focus(); return; }
+  const next = readJob();
+  const revision = currentApplication()?.revision ?? null;
+  if (!next.description) { feedback('Paste the job description first.', true); $('job-description').focus(); return; }
   if (autosave) { await autosave.flush(); autosave.dispose(); }
   feedback('Generating…'); setBusy(true);
   try {
-    task = await request('start', { kind, job, jobEdited: true, sessionId, options: options() });
+    task = await request('start', { kind, job: next, jobEdited: true, applicationRevision: revision, sessionId, options: options() });
     if (task.needsWorkspace) { feedback(task.reason, true); showView('prepare'); task = null; return; }
     $('cancel').hidden = false;
     while (task.status === 'running') { feedback(task.phase || 'Writing your document…'); await new Promise(resolve => setTimeout(resolve, 700)); task = await request('status', { id: task.id }); }
@@ -357,13 +535,21 @@ async function generate() {
       }
       throw new Error(task.error);
     }
-    await refreshLibrary(); await renderDocument(await request('get', { id: task.material.id }));
-    updateJobContext();
+    let record;
+    if (task.status === 'review') {
+      record = await reviewReplacement(await request('takeReview', { id: task.id, preview: true }), task.documentId, revision);
+      if (!record) { feedback('Regenerated result discarded.'); return; }
+    } else {
+      record = await request('get', { id: task.material.id });
+    }
+    await refreshLibrary();
+    await selectJob(next, false);
+    await renderDocument(record);
     showView('edit'); feedback('Ready. Edit directly on the document. Changes save locally.');
   } finally { $('cancel').hidden = true; setBusy(false); autosave?.resume(); }
 }
 async function rewriteSection(id) {
-  if (!selected || rewritePending || busy) return;
+  if (!selected || rewritePending || busy || isArchived()) return;
   const editor = documentEditor, coordinator = autosave, path = editor.rewritePath(id), snapshot = editor.model();
   const captured = rewriteText(snapshot, path);
   rewritePending = true; $('rewrite-status').hidden = false;
@@ -382,19 +568,19 @@ async function rewriteSection(id) {
   }
 }
 async function download(format) {
-  if (!autosave) return;
-  $('download-menu').close();
+  if (!selected) return;
   const coordinator = autosave;
-  $('download-toggle').disabled = true;
+  const buttons = document.querySelectorAll('[data-download]');
+  for (const button of buttons) button.disabled = true;
   try {
-    let record = await coordinator.flush();
+    let record = coordinator ? await coordinator.flush() : selected;
     // If typing continued during compilation, finish that version before downloading.
-    if (coordinator.needsCompile) record = await coordinator.flush();
-    if (coordinator.needsCompile) throw new Error('Text is still changing. Pause briefly and download again.');
+    if (coordinator?.needsCompile) record = await coordinator.flush();
+    if (coordinator?.needsCompile) throw new Error('Text is still changing. Pause briefly and download again.');
     const file = record.files[format], url = URL.createObjectURL(new Blob([file.buffer], { type: file.type }));
     const link = document.createElement('a'); link.href = url; link.download = file.name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000); feedback(`Downloaded ${file.name}`);
-  } finally { $('download-toggle').disabled = false; }
+  } finally { for (const button of buttons) button.disabled = busy; }
 }
 async function init() {
   $('workspace-version').textContent = `Kareer v${APP_VERSION}`;
@@ -404,13 +590,16 @@ async function init() {
   if (session) { job = session.job; originJobKey = materialJobKey(job); }
   else if (query.get('job')) job = await request('job', { id: query.get('job') }) || job;
   await refreshLibrary();
-  if (query.get('document')) { const record = await request('get', { id: query.get('document') }); if (record) { job = record.job; kind = record.kind; } }
-  const hasContext = ['document', 'job', 'session', 'kind'].some(name => query.has(name));
+  const application = applications.find(app => app.id === query.get('application'));
+  if (application) { job = application.job; archivedView = application.archived; }
+  if (query.get('document')) { const record = await request('get', { id: query.get('document') }); if (record) { job = application?.job || record.job; kind = record.kind; } }
+  const hasContext = application || ['document', 'job', 'session', 'kind'].some(name => query.has(name));
   if (query.get('view') === 'library' || !hasContext) {
     showLibrary(false);
   } else {
     await selectJob(job, false);
     await switchKind(kind);
+    if (query.get('view') === 'prepare') showView('prepare');
   }
 }
 
@@ -442,35 +631,20 @@ function bindActions() {
   for (const type of ['resume', 'coverLetter']) $('tab-' + type).onclick = action(() => type !== kind && switchDocument(() => switchKind(type)));
   for (const name of ['prepare', 'edit']) $('view-' + name).onclick = () => showView(name);
   $('prepare-document').onclick = () => showView('prepare');
+  $('prepare-regeneration').onclick = () => { showView('prepare'); $('generate').focus(); };
+  for (const id of ['job-title', 'job-company', 'job-description']) $(id).oninput = updateApplicationActions;
+  for (const id of ['document-font', 'document-size', 'document-spacing']) $(id).onchange = updateTypography;
+  $('reset-document-layout').onclick = () => { setTypography(); updateTypography(); };
   $('page-target').onchange = () => { autosave?.change(); if (selected) updatePages(); };
   $('zoom').onchange = resizePaper; new ResizeObserver(resizePaper).observe($('editor-section'));
   $('proof-zoom').onchange = resizeProof; new ResizeObserver(resizeProof).observe($('pdf-preview'));
   $('undo').onclick = () => { documentEditor?.editor.chain().focus().undo().run(); updateHistory(); };
   $('redo').onclick = () => { documentEditor?.editor.chain().focus().redo().run(); updateHistory(); };
-  $('proof-toggle').onclick = action(toggleProof);
+  $('proof-toggle').onclick = action(() => setProof(true));
+  $('edit-mode').onclick = action(() => setProof(false));
   $('save-document').onclick = action(async () => { await autosave?.flush(); feedback('Changes saved. The next Autofill uses this version.'); });
   $('discard-draft').onclick = action(discardDraft);
   $('cancel-rewrite').onclick = action(() => request('cancelRewrite', { id: selected.id }));
-  // A nonmodal native dialog escapes scrolling containers and works on the
-  // project's Chrome 110 / Firefox 115 targets, before popover API support.
-  $('download-toggle').onclick = () => {
-    const menu = $('download-menu');
-    if (menu.open) { menu.close(); return; }
-    const rect = $('download-toggle').getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(rect.right - 174, innerWidth - 182))}px`;
-    menu.style.top = `${Math.min(rect.bottom + 6, innerHeight - 100)}px`;
-    menu.show(); $('download-toggle').setAttribute('aria-expanded', 'true'); menu.querySelector('button').focus();
-  };
-  $('download-menu').onclose = () => $('download-toggle').setAttribute('aria-expanded', 'false');
-  $('download-menu').onkeydown = event => {
-    const buttons = [...$('download-menu').querySelectorAll('button')], index = buttons.indexOf(document.activeElement);
-    if (event.key === 'Escape') { event.preventDefault(); $('download-menu').close(); $('download-toggle').focus(); }
-    else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-      event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
-      buttons[next].focus();
-    }
-  };
-  document.addEventListener('click', event => { if ($('download-menu').open && !$('download-menu').contains(event.target) && !$('download-toggle').contains(event.target)) $('download-menu').close(); });
   for (const button of document.querySelectorAll('[data-download]')) button.onclick = action(() => download(button.dataset.download));
   for (const tabs of document.querySelectorAll('[role="tablist"]')) tabs.onkeydown = event => {
     const buttons = [...tabs.querySelectorAll('[role="tab"]')], index = buttons.indexOf(document.activeElement);
@@ -478,24 +652,66 @@ function bindActions() {
     event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
     buttons[next].focus(); buttons[next].click();
   };
-  window.addEventListener('beforeunload', event => { if (autosave?.pending) { void autosave.persist().catch(() => {}); event.preventDefault(); event.returnValue = ''; } });
+  window.addEventListener('beforeunload', event => {
+    if (autosave?.pending) void autosave.persist().catch(() => {});
+    if (reviewing || autosave?.pending || (!$('application-workspace').hidden && !isArchived() && jobChanged())) {
+      event.preventDefault(); event.returnValue = '';
+    }
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden) void autosave?.persist().catch(() => {}); });
   $('generate').onclick = action(() => switchDocument(generate));
   $('cancel').onclick = action(() => task && request('cancel', { id: task.id }));
-  $('new-job').onclick = action(() => switchDocument(newApplication));
-  $('start-new-application').onclick = action(() => switchDocument(newApplication));
-  $('materials-home').onclick = action(() => switchDocument(openLibrary));
-  $('back-to-library').onclick = action(() => switchDocument(openLibrary));
+  $('new-job').onclick = action(() => switchDocument(newApplication, { leavingJob: true }));
+  $('start-new-application').onclick = action(() => switchDocument(newApplication, { leavingJob: true }));
+  $('materials-home').onclick = action(() => switchDocument(openLibrary, { leavingJob: true }));
+  $('back-to-library').onclick = action(() => switchDocument(openLibrary, { leavingJob: true }));
   $('application-search').oninput = paintLibrary;
   $('workspace-retry').onclick = () => void loadWorkspace();
-  $('delete-document').onclick = action(async () => {
-    if (!selected || busy) return;
-    await autosave.tail.catch(() => {}); autosave.dispose();
-    if (rewritePending) await request('cancelRewrite', { id: selected.id });
+  for (const [id, archived] of [['active-applications', false], ['archived-applications', true]]) $(id).onclick = action(async () => {
+    archivedView = archived;
+    await refreshLibrary();
+  });
+  document.addEventListener('click', event => {
+    for (const menu of document.querySelectorAll('.workspace-actions[open]')) {
+      if (!menu.contains(event.target)) menu.open = false;
+    }
+    if (event.target.closest('.workspace-actions summary[aria-disabled="true"]')) event.preventDefault();
+  });
+  document.addEventListener('keydown', event => {
+    const menu = event.target.closest('.workspace-actions[open]');
+    if (menu && event.key === 'Escape') { menu.open = false; menu.querySelector('summary').focus(); }
+  });
+  $('restore-application').onclick = action(() => manageApplication('archiveApplication', currentApplication()));
+  $('save-application').onclick = action(async () => {
+    if (busy || !jobChanged()) return;
     setBusy(true);
-    try { await request('delete', { id: selected.id }); await refreshLibrary(); await renderDocument(null); feedback('Document deleted. Your profile is unchanged.'); }
-    catch (error) { autosave?.resume(); throw error; }
+    try { await saveApplication(); }
     finally { setBusy(false); }
+  });
+  $('delete-document').onclick = action(async () => {
+    if (!selected || busy || isArchived()) return;
+    setBusy(true);
+    let deleted = false;
+    try {
+      const label = labelForKind();
+      if (await applicationDialog({
+        title: `Delete this ${label}?`, description: `This permanently deletes this ${label} and its draft from Kareer.`,
+        primary: `Delete ${label}`,
+      }) !== 'accept') return;
+      const coordinator = autosave;
+      coordinator.dispose();
+      await coordinator.tail.catch(() => {});
+      const { id, revision } = coordinator.record;
+      if (rewritePending) await request('cancelRewrite', { id });
+      await request('delete', { id, revision });
+      await refreshLibrary(); await loadCurrentDocument(); deleted = true;
+      feedback(`${label === 'resume' ? 'Resume' : 'Cover letter'} deleted.`);
+    } finally {
+      autosave?.resume();
+      setBusy(false);
+      if (deleted) $('generate').focus();
+      else $('delete-document').focus();
+    }
   });
 }
 api.storage.onChanged.addListener((changes, area) => {

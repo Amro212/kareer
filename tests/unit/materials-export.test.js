@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportMaterial, MATERIAL_TEMPLATE_VERSION } from '../../src/targets/extension/materials/export.js';
-import { buildMaterialSource } from '../../src/core/materials-model.js';
+import { buildMaterialSource, validateMaterial } from '../../src/core/materials-model.js';
+import { formatContactRuns } from '../../src/targets/extension/materials/document-format.js';
 import mammoth from 'mammoth';
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import JSZip from 'jszip';
@@ -297,6 +298,66 @@ test('resume exports hyperlinks for contact and projects with clean readable lab
   assert.match(rels, /https:\/\/github\.com\/Amro212\/kareer/);
   assert.match(rels, /https:\/\/amro\.dev/);
   assert.match(rels, /github\.com\/arivera\/flowmesh/);
+});
+
+test('resume and cover letter link each contact label to its profile field on a shared domain', async () => {
+  const profile = { fullName: 'Jordan Avery', email: 'jordan.avery@example.com', skills: ['JavaScript'],
+    linkedin: 'https://example.com/jordan-avery/linkedin', github: 'https://example.com/jordan-avery/github',
+    portfolio: 'https://example.com/jordan-avery',
+  };
+  const cases = [
+    [{}, []],
+    [{ website: profile.portfolio, additionalUrl: 'example.com/jordan-avery' }, []],
+    [{ website: 'https://example.com/about', additionalUrl: 'https://example.com/work' },
+      [['Website', 'https://example.com/about'], ['Additional link', 'https://example.com/work']]],
+  ];
+  for (const [extra, extraLinks] of cases) {
+    const source = buildMaterialSource({ ...profile, ...extra });
+    const expected = [[profile.email, `mailto:${profile.email}`], ['LinkedIn', profile.linkedin],
+      ['GitHub', profile.github], ['Portfolio', profile.portfolio], ...extraLinks];
+    for (const kind of ['resume', 'coverLetter']) {
+      const model = validateMaterial(kind, { sections: source.sections, paragraphs: ['Dear Hiring Team,', 'I build APIs.'] }, source);
+      const exported = await exportMaterial(model, {});
+      const loading = getDocument({ data: new Uint8Array(exported.files.pdf.buffer), isEvalSupported: false, useWasm: false });
+      try {
+        const page = await (await loading.promise).getPage(1);
+        const { items } = await page.getTextContent();
+        const header = expected.map(([label]) => label).join(' · ');
+        const line = items.find(item => item.str === header);
+        assert.ok(line, `Expected the contact line to read ${header}`);
+        const links = await page.getAnnotations();
+        const { fnArray, argsArray } = await page.getOperatorList();
+        const linkedLabels = new Map();
+        let x, y;
+        for (const [i, op] of fnArray.entries()) {
+          if (op === OPS.setTextMatrix) [x, y] = argsArray[i][0].slice(4);
+          if (op !== OPS.showText || Math.abs(y - line.transform[5]) > 0.01) continue;
+          const word = argsArray[i][0].map(glyph => glyph.unicode || '').join('').trim();
+          if (!word) continue;
+          const centerY = y + line.height / 2;
+          const link = links.find(({ rect }) => x >= rect[0] - 0.05 && x < rect[2] && centerY >= rect[1] && centerY < rect[3]);
+          if (link) linkedLabels.set(link.url, [linkedLabels.get(link.url), word].filter(Boolean).join(' '));
+        }
+        assert.deepEqual([...linkedLabels].map(([url, label]) => [label, url]), expected);
+        if (!extraLinks.length) assert.equal(links.length, expected.length);
+      } finally { await loading.destroy(); }
+
+      const zip = await JSZip.loadAsync(exported.files.docx.buffer);
+      const part = kind === 'resume' ? 'document' : 'header1';
+      const xml = await zip.file(`word/${part}.xml`).async('string');
+      const rels = await zip.file(`word/_rels/${part}.xml.rels`).async('string');
+      const links = [...xml.matchAll(/<w:hyperlink\b[^>]*\br:id="([^"]+)"[^>]*>[\s\S]*?<w:t\b[^>]*>([^<]+)<\/w:t>[\s\S]*?<\/w:hyperlink>/g)];
+      assert.deepEqual(links.map(([, id, label]) => [label, rels.match(new RegExp(`Id="${id}"[^>]*Target="([^"]+)"`))?.[1]]), expected);
+    }
+  }
+});
+
+test('unrecognized legacy contact URLs keep distinct labels and destinations', () => {
+  const links = ['https://example.com/profile/github', 'https://example.com/profile/portfolio'];
+  assert.deepEqual(formatContactRuns([...links, links[1]].join(' · ')).filter(run => run.link), [
+    { text: 'Link 1', link: links[0], decoration: 'underline' },
+    { text: 'Link 2', link: links[1], decoration: 'underline' },
+  ]);
 });
 
 test('resume and cover letter hyperlinks are visibly underlined in PDF and Word', async () => {

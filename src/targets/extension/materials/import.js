@@ -10,7 +10,7 @@ export async function previewPdf(buffer, container, { isCurrent = () => true } =
     if (!isCurrent()) return;
     const pages = document.createDocumentFragment();
     for (let i = 1; i <= doc.numPages; i++) {
-      const page = await doc.getPage(i), viewport = page.getViewport({ scale: 1.15 });
+      const page = await doc.getPage(i), viewport = page.getViewport({ scale: 1.65 });
       if (!isCurrent()) return;
       const canvas = document.createElement('canvas');
       canvas.width = viewport.width; canvas.height = viewport.height;
