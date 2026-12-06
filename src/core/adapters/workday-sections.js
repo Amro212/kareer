@@ -145,10 +145,10 @@ export async function prepareWorkdayDependencies(doc, profile, { overwrite = fal
     if (needs === false || needs == null && !overwrite && field.currentValue && field.currentValue !== 'false') continue;
     const value = workdayAnswer(field, profile);
     if (!value || value.value === undefined || value.value === false && field.currentValue === 'false') continue;
-    if (field.type === 'combobox') await harvestComboboxOptions([field]);
+    if (field.type === 'combobox') await harvestComboboxOptions([field], undefined, { isCurrent });
     const answer = workdayAnswer(field, profile);
     if (!answer || answer.value === '') throw new Error(`Workday ${field.label}: saved dependency value has no exact option. Review manually.`);
-    if (!await fillField(field, answer.value) || !(await verifyField(field, answer.value)).verified) throw new Error(`Workday ${field.label}: dependency was not accepted.`);
+    if (!await fillField(field, answer.value, { isCurrent }) || !(await verifyField(field, answer.value)).verified) throw new Error(`Workday ${field.label}: dependency was not accepted.`);
     const deadline = Date.now() + 3000;
     let prior = '', stable = Date.now();
     do {

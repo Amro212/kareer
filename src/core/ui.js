@@ -2001,6 +2001,7 @@ async function executeAutofillFlow() {
   }
   const token = ++autofillGeneration;
   const runUrl = window.location.href;
+  const isCurrent = () => token === autofillGeneration && window.location.href === runUrl;
   const page = classifyPage();
   if (['captcha', 'confirmation'].includes(page.type)) {
     autofillProgress.statusText = page.reason;
@@ -2034,7 +2035,8 @@ async function executeAutofillFlow() {
     const settings = getSettings();
     const overwrite = Boolean(settings.overwriteExisting);
     const materials = await snapshotMaterials(applicationEngine?.session);
-    const generatedResults = await applyGeneratedMaterials(detectedFieldsCache, materials, { overwriteExisting: overwrite, isCurrent: () => token === autofillGeneration });
+    const generatedResults = await applyGeneratedMaterials(detectedFieldsCache, materials, { overwriteExisting: overwrite, isCurrent });
+    if (token !== autofillGeneration) return;
     for (const entry of generatedResults) fieldResultsCache.set(entry.fieldId, entry);
     refreshDetectedFields();
 
@@ -2056,7 +2058,7 @@ async function executeAutofillFlow() {
       if (!shouldFill(field)) continue;
       autofillProgress.statusText = `Attaching resume and waiting for processing: "${field.label}"`;
       updatePanelDOM();
-      const didFill = await uploadResumeAndWait(field, { isCurrent: () => token === autofillGeneration });
+      const didFill = await uploadResumeAndWait(field, { isCurrent });
       if (token !== autofillGeneration) return;
       field.element = resolveLiveFileElement(field);
       const verification = didFill ? await verifyField(field, '') : { verified: false, error: 'No stored resume' };
@@ -2074,8 +2076,10 @@ async function executeAutofillFlow() {
     }
     // Parsing can populate, clear, add, or replace controls. Choose targets only
     // after it settles, reconciling bound rows with saved profile values.
-    await detectAdapter().prepareSections?.(document, profile, { session: applicationEngine?.session, isCurrent: () => token === autofillGeneration && window.location.href === runUrl });
-    await detectAdapter().prepareFields?.(document, profile, { overwrite, isCurrent: () => token === autofillGeneration && window.location.href === runUrl });
+    await detectAdapter().prepareSections?.(document, profile, { session: applicationEngine?.session, isCurrent });
+    if (token !== autofillGeneration) return;
+    await detectAdapter().prepareFields?.(document, profile, { overwrite, isCurrent });
+    if (token !== autofillGeneration) return;
     if (applicationEngine?.session) saveSession(applicationEngine.session);
     refreshDetectedFields();
     deduplicateFields(detectedFieldsCache);
@@ -2112,7 +2116,7 @@ async function executeAutofillFlow() {
     updatePanelDOM();
 
     // Read each field's unfiltered options before asking AI to choose an exact label.
-    await harvestComboboxOptions(aiTargetFields);
+    await harvestComboboxOptions(aiTargetFields, undefined, { isCurrent });
     if (token !== autofillGeneration) return;
 
     const normalized = [
@@ -2143,9 +2147,9 @@ async function executeAutofillFlow() {
     if (!aiFailure && aiResponse.answers.some(answer => answer.searchQuery)) {
       autofillProgress.statusText = 'Searching for missing combobox options...';
       updatePanelDOM();
-      aiResponse = await resolveComboboxSearchAnswers(aiTargetFields, aiResponse, {jobContext:currentJob,isCurrent:()=>token===autofillGeneration && window.location.href===runUrl,onAiFailure,onCreditReceipt});
+      aiResponse = await resolveComboboxSearchAnswers(aiTargetFields, aiResponse, {jobContext:currentJob,isCurrent,onAiFailure,onCreditReceipt});
       if (token !== autofillGeneration) return;
-      if (!aiFailure) aiResponse = await resolveRemoteSearchAnswers(aiResponse, {jobContext:currentJob,isCurrent:()=>token===autofillGeneration && window.location.href===runUrl,onAiFailure,onCreditReceipt});
+      if (!aiFailure) aiResponse = await resolveRemoteSearchAnswers(aiResponse, {jobContext:currentJob,isCurrent,onAiFailure,onCreditReceipt});
       if (token !== autofillGeneration) return;
     }
     const answersMap = new Map(aiResponse.answers.map((a) => [a.fieldId, a]));
@@ -2196,7 +2200,7 @@ async function executeAutofillFlow() {
           highlightActiveField(field.element);
         }
 
-        const didFill = unchangedChoices || await fillField(field, answer.value);
+        const didFill = unchangedChoices || await fillField(field, answer.value, { isCurrent });
         if (token !== autofillGeneration) break;
 
         // Allow micro-delay for React/framework state settling (interruptible)

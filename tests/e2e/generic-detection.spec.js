@@ -189,6 +189,30 @@ test('inline rewrite follows a confirmed application to narrative-only steps and
   expect(kr.openrouter.requests).toHaveLength(0);
 });
 
+test('inline rewrite restores an application saved before confirmation was stored', async ({ kr }) => {
+  const url = kr.fixtureUrl('saved-application-questions');
+  const listingUrl = kr.fixtureUrl('jobs/engineer');
+  await kr.worker.evaluate(async ({ url, listingUrl }) => {
+    await chrome.storage.local.set({
+      'kr:sessions': ['saved-application'],
+      'kr:sessions:saved-application': {
+        id: 'saved-application', identityVersion: 2, currentUrl: url,
+        job: { title: 'Engineer', listingUrl, applicationUrl: url },
+        status: 'idle', active: false, history: [], steps: {},
+      },
+    });
+  }, { url, listingUrl });
+  const page = await kr.context.newPage();
+  await page.route(url, route => route.fulfill({
+    contentType: 'text/html',
+    body: '<h1>Application questions</h1><label>Why this role?<textarea></textarea></label>',
+  }));
+  await page.goto(url);
+  await expect.poll(async () => (await kr.readStorage('kr:sessions:saved-application'))?.job.applicationConfirmed).toBe(true);
+  await page.locator('textarea').focus();
+  await expect(page.locator('#kareer-inline-rewrite')).toBeVisible();
+});
+
 test('autofill stays closed until a job listing contains an application', async ({ kr }) => {
   const page = await kr.context.newPage();
   const contacts = '<label>Full name<input></label><label>Email<input type=email></label>';

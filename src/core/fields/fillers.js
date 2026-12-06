@@ -267,8 +267,8 @@ export function fillCheckbox(element, targetValue) {
   return true;
 }
 
-export async function fillCombobox(element, targetValue, knownOptions) {
-  if (!element || !optionKey(targetValue)) return false;
+export async function fillCombobox(element, targetValue, knownOptions, isCurrent = () => true) {
+  if (!isCurrent() || !element || !optionKey(targetValue)) return false;
   const known = knownOptions ? findExactOption(knownOptions, targetValue, element) : null;
   let { input } = resolveComboboxParts(element);
   const isSearchable = Boolean(input) || Boolean(detectAdapter().searchQuery?.(element, targetValue));
@@ -285,19 +285,19 @@ export async function fillCombobox(element, targetValue, knownOptions) {
     }
     // Opening awaits the widget. A user search during that wait owns the input.
     ownsSearch = captureComboboxSearch(input);
-    await openCombobox(element);
-    if (!ownsSearch()) return false;
+    await openCombobox(element, isCurrent);
+    if (!isCurrent() || !ownsSearch()) return false;
     input = resolveComboboxParts(element).input;
     const location = isLeverLocation(element) || isPlacesLocation(element) || known && isResidenceLabel(extractLabel(element));
     ownsSearch = setComboboxSearch(input, location ? target.split(',')[0].trim() : ['workday', 'smartrecruiters'].includes(detectAdapter().id) && input ? (detectAdapter().searchQuery?.(element, target) || target) : '');
-    let options = await waitForComboboxOptions(element, undefined, location || detectAdapter().id === 'workday' ? target : undefined);
-    if (!ownsSearch()) return false;
+    let options = await waitForComboboxOptions(element, undefined, location || detectAdapter().id === 'workday' ? target : undefined, isCurrent);
+    if (!isCurrent() || !ownsSearch()) return false;
     let match = findExactOption(options.map(option => ({ ...optionData(option), element: option })), target, element);
     // Search only for an option already harvested from this field (async/virtual menus).
     if (!match && known && input) {
       ownsSearch = setComboboxSearch(input, known.label);
-      options = await waitForComboboxOptions(element);
-      if (!ownsSearch()) return false;
+      options = await waitForComboboxOptions(element, undefined, undefined, isCurrent);
+      if (!isCurrent() || !ownsSearch()) return false;
       match = findExactOption(options.map(option => ({ ...optionData(option), element: option })), target, element);
     }
     // Resolve the option again after waiting; async menus can replace nodes.
@@ -324,7 +324,7 @@ export async function fillCombobox(element, targetValue, knownOptions) {
     detectAdapter().afterComboboxOptionClick?.(element, match, options);
     recordLocationActivation(element, match.label);
     const expectedTarget = match.label || target;
-    if (!await waitForComboboxSelection(element, expectedTarget)) return false;
+    if (!await waitForComboboxSelection(element, expectedTarget) || !isCurrent()) return false;
     closeCombobox(element);
     // The site's blur handler can reject or clear an apparent selection.
     return await waitForComboboxSelection(element, expectedTarget);
@@ -337,7 +337,7 @@ export async function fillCombobox(element, targetValue, knownOptions) {
     const selected = readComboboxSelection(element).length > 0;
     // A prior chip does not authorize cleanup of a newer search. Successful
     // commits are already blurred and checked above before returning.
-    if (!ownsSearch || ownsSearch()) {
+    if (isCurrent() && (!ownsSearch || ownsSearch())) {
       if (!selected && element.isConnected && ownsSearch?.()) setComboboxSearch(input, '');
       closeCombobox(element);
     }
@@ -356,13 +356,14 @@ export function fillContentEditable(element, value) {
   return true;
 }
 
-export async function fillFileInput(element, selectedDocument) {
-  if (!element || (element.getAttribute('type') || '').toLowerCase() !== 'file') return false;
+export async function fillFileInput(element, selectedDocument, { isCurrent = () => true } = {}) {
+  if (!isCurrent() || !element || (element.getAttribute('type') || '').toLowerCase() !== 'file') return false;
   if (!platform.capabilities.fileUpload) {
     logger.warn('Fill[file]: host cannot attach files');
     return false;
   }
   const stored = selectedDocument || await platform.documents.get();
+  if (!isCurrent()) return false;
   if (!stored?.buffer || !stored.name) {
     logger.warn('Fill[file]: no stored resume');
     return false;
@@ -390,8 +391,8 @@ export async function fillFileInput(element, selectedDocument) {
   return Boolean(delivered || attached && attached.name === stored.name || upload?.accepted && upload.name === stored.name);
 }
 
-export async function fillField(field, targetValue) {
-  if (!field || !field.element) return false;
+export async function fillField(field, targetValue, { isCurrent = () => true } = {}) {
+  if (!isCurrent() || !field?.element) return false;
   if (field.widget === 'workday-choice') return detectAdapter().fillChoice(field, targetValue, { checkbox: fillCheckbox }) === true;
   if (field.widget === 'ats-choice') return fillCheckboxQuestion(field, targetValue, {checkbox:fillCheckbox});
   if (['select', 'radio'].includes(field.type)) {
@@ -422,17 +423,18 @@ export async function fillField(field, targetValue) {
         if (!field.ats?.multiple) return false;
         let filledCount = 0;
         for (const value of targetValue) {
-          if (await fillCombobox(field.element, value, field.options || [])) filledCount++;
+          if (!isCurrent()) break;
+          if (await fillCombobox(field.element, value, field.options || [], isCurrent)) filledCount++;
         }
         return filledCount > 0;
       }
-      return await fillCombobox(field.element, targetValue, field.options || []);
+      return await fillCombobox(field.element, targetValue, field.options || [], isCurrent);
 
     case FIELD_TYPES.CONTENTEDITABLE:
       return fillContentEditable(field.element, targetValue);
 
     case FIELD_TYPES.FILE:
-      return fillFileInput(field.element);
+      return fillFileInput(field.element, undefined, { isCurrent });
 
     case FIELD_TYPES.TEXT:
     case FIELD_TYPES.EMAIL:

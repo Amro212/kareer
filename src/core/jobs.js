@@ -57,7 +57,10 @@ export function canRewriteApplication(doc = document, session = null) {
   if (!url) return false;
   const confirmed = [capturedJobs.get(doc)?.job, gmGet(STORAGE_KEYS.JOB)].some(job =>
     job?.applicationConfirmed === true && (job.listingUrl === url || job.applicationUrl === url));
-  const continuity = confirmed || session?.job?.applicationConfirmed === true && matchesSession(session, url);
+  const job = session?.job;
+  const legacyStep = job?.applicationConfirmed === undefined && Boolean(job && (
+    job.applicationUrl === url && job.listingUrl !== url || session.history?.some(page => page.url === url)));
+  const continuity = confirmed || (job?.applicationConfirmed === true || legacyStep) && matchesSession(session, url);
   return jobPageEvidence(doc, { applicationOnly: true, continuity, stepHeading: APPLICATION_STEP_HEADING }).eligible;
 }
 

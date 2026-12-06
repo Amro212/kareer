@@ -449,10 +449,11 @@ export function refreshField(field, root = document) {
  * Reads options from each field's own menu, optionally using grounded search queries
  * for remote results. Search queries are cleared without committing a selection.
  */
-export async function harvestComboboxOptions(fields, searchQueries = new Map()) {
+export async function harvestComboboxOptions(fields, searchQueries = new Map(), { isCurrent = () => true } = {}) {
   const profileLocation = getProfile().location?.trim();
   // Re-harvest even previously discovered options: an open menu may be filtered.
   for (const field of fields.filter(field => field.type === FIELD_TYPES.COMBOBOX)) {
+    if (!isCurrent()) break;
     const element = field.element;
     if (!element) continue;
     if (readComboboxSelection(element).length && !field.ats?.multiple && detectAdapter().needsFill?.(field, getProfile()) !== true) continue;
@@ -460,7 +461,8 @@ export async function harvestComboboxOptions(fields, searchQueries = new Map()) 
     let ownsSearch;
     const started = Date.now();
     try {
-      await openCombobox(element);
+      await openCombobox(element, isCurrent);
+      if (!isCurrent()) break;
       input = resolveComboboxParts(element).input;
       const saved = detectAdapter().profileValue?.(field, getProfile());
       const rawQueries = searchQueries.has(field.id)
@@ -471,13 +473,14 @@ export async function harvestComboboxOptions(fields, searchQueries = new Map()) 
       const queries = rawQueries.map(q => searchQueries.has(field.id) ? q : detectAdapter().searchQuery?.(field, q) ?? q);
       const discovered = [];
       for (const savedQuery of queries) {
+        if (!isCurrent()) break;
         const query = savedQuery || (isResidenceLabel(field.label) ? profileLocation : '') || '';
         // Search by city so provider formatting/abbreviations do not suppress
         // suggestions; retain every supplied region/country for final matching.
         const locationField = isLeverLocation(element) || isCustomCombobox(element) && isResidenceLabel(field.label) || isResidenceLabel(field.label);
         const search = locationField ? query.split(',')[0].trim() : query;
         ownsSearch = setComboboxSearch(input, search);
-        let options = (await waitForComboboxOptions(element, undefined, adapterQuery(field, query))).map(optionData);
+        let options = (await waitForComboboxOptions(element, undefined, adapterQuery(field, query), isCurrent)).map(optionData);
         if (query && isResidenceLabel(field.label)) options = options.filter(option => locationMatches(option.label, query));
         discovered.push(...options);
       }
@@ -487,7 +490,7 @@ export async function harvestComboboxOptions(fields, searchQueries = new Map()) 
       field.options = [];
       logger.warn(`Harvest[${field.id}]: ${err.message}`);
     } finally {
-      if (ownsSearch?.()) {
+      if (isCurrent() && ownsSearch?.()) {
         if (!readComboboxSelection(element).length || field.ats?.adapter === 'workday' && input?.closest('[data-automation-id="multiSelectContainer"], [data-automation-id="multiselectInputContainer"]')) setComboboxSearch(input, '');
         closeCombobox(element);
       }

@@ -16,7 +16,7 @@ export async function resolveComboboxSearchAnswers(fields, response, context = {
   if (!searchFields.length) return response;
 
   const catalogs = new Map(searchFields.map(field => [field.id, field.options]));
-  await harvestComboboxOptions(searchFields, queries);
+  await harvestComboboxOptions(searchFields, queries, { isCurrent: context.isCurrent });
   if (context.isCurrent?.() === false) return response;
   // An empty school search must still leave the harvested fallback choices
   // available for contextual inference (e.g. Other).

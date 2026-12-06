@@ -113,6 +113,6 @@ export async function prepareApplicationDependencies(doc, profile, {overwrite=ge
     if (!isCurrent()) throw new Error('Application dependency preparation cancelled.');
     const expected = applicationProfileValue(field, profile);
     if (field.element.checked && !overwrite || field.element.checked === Boolean(expected)) continue;
-    await fillField(field, expected);
+    await fillField(field, expected, { isCurrent });
   }
 }

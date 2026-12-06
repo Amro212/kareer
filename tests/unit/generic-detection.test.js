@@ -44,6 +44,17 @@ test('a submit button outside its candidate form uses its native form associatio
   document.querySelector('button').removeAttribute('form');
   assert.equal(isJobPage(document), false);
 });
+test('a custom application can put its submit button outside the field section', () => {
+  page('<main><section><h1>Join Acme</h1><label>Email<input type="email"></label></section><button>Submit application</button></main>', 'https://example.org/jobs/42');
+  assert.equal(isJobPage(document), true);
+  assert.equal(jobPageEvidence(document, { applicationOnly: true }).eligible, true);
+});
+test('a short employer application retains rewrite eligibility on a neutral URL', () => {
+  page('<form><h1>Apply to Acme</h1><label>Email<input type="email"></label><label>Why Acme?<textarea></textarea></label><button>Submit application</button></form>');
+  assert.equal(jobPageEvidence(document, { applicationOnly: true }).eligible, true);
+  document.querySelector('h1').textContent = 'Loan application';
+  assert.equal(jobPageEvidence(document, { applicationOnly: true }).eligible, false);
+});
 test('pull-request selection labels supply neither résumé uploads nor applicant contact fields', () => {
   page('<main><h1>All pull requests</h1><h3 id="pr-resume">Feature/resume tailor</h3><input type="checkbox" aria-labelledby="pr-resume"><h3 id="pr-name">Fix profile name edits</h3><input type="checkbox" aria-labelledby="pr-name"></main>', 'https://github.com/acme/project/pulls?q=is%3Apr+state%3Aclosed');
   assert.equal(isJobPage(document), false);

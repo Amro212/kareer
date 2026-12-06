@@ -14,6 +14,7 @@ export function createExtensionHost() {
   const cache = new Map();
   const listeners = new Set();
   const navListeners = new Set();
+  let changedBeforeSnapshot = new Set();
   let keyPresent = false;
   let aiStatus = { mode: 'byok', state: 'activationNeeded' };
   let hydrated = null;
@@ -30,8 +31,10 @@ export function createExtensionHost() {
       if (!snapshot || snapshot.error) {
         throw new Error(snapshot?.error || 'Storage snapshot failed');
       }
-      cache.clear();
-      for (const [key, value] of Object.entries(snapshot.data)) cache.set(key, value);
+      for (const [key, value] of Object.entries(snapshot.data)) {
+        if (!changedBeforeSnapshot.has(key)) cache.set(key, value);
+      }
+      changedBeforeSnapshot = null;
       keyPresent = Boolean(snapshot.hasApiKey);
       aiStatus = snapshot.aiStatus || { mode: 'byok', state: keyPresent ? 'ready' : 'activationNeeded' };
       topPageUrl ||= snapshot.topPageUrl || '';
@@ -51,6 +54,7 @@ export function createExtensionHost() {
     }
     if (message?.type !== MSG.STORAGE_CHANGED) return;
     for (const [key, value] of Object.entries(message.keys || {})) {
+      changedBeforeSnapshot?.add(key);
       if (value === null) cache.delete(key);
       else cache.set(key, value);
     }

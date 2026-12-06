@@ -40,7 +40,7 @@ export async function applyGeneratedMaterials(fields, snapshot, { overwriteExist
         value = file.name;
         verification = await verifyField(field, value);
         if (!verification.verified) {
-          const filled = kind === 'resume' ? await uploadResumeAndWait(field, { isCurrent, document: file }) : await fillFileInput(field.element, file);
+          const filled = kind === 'resume' ? await uploadResumeAndWait(field, { isCurrent, document: file }) : await fillFileInput(field.element, file, { isCurrent });
           if (!isCurrent()) break;
           const live = scanFormFields().find(f => f.id === field.id);
           if (live) field = live;
