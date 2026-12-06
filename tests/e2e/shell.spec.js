@@ -48,12 +48,13 @@ test.describe('extension shell', () => {
     await expect(page.locator('#kr-main-panel')).toContainText('detected');
   });
 
-  test('a new installation asks for activation without collecting credentials in the page', async ({ kr }) => {
+  test('a new installation directs credential setup to Settings', async ({ kr }) => {
     const page = await kr.context.newPage();
     await page.goto(kr.fixtureUrl('phase2-form-fixture.html'));
     await kr.openPanel(page);
 
-    await expect(page.locator('#kr-main-panel')).toContainText('Activation needed');
+    const connectionStatus = kr.gatewayOrigin ? 'Activation needed' : 'No API Key';
+    await expect(page.locator('#kr-main-panel')).toContainText(connectionStatus);
 
     // The panel offers the options page instead of collecting the key in-page.
     await page.locator('[data-tab=settings]').click();
