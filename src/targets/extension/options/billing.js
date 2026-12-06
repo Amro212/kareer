@@ -9,11 +9,13 @@ const COST_NOTE = `Autofill requests use 1 credit; a résumé or cover letter us
 const $ = id => document.getElementById(id);
 const labels = { ready: 'Ready', activationNeeded: 'Activation needed', outOfCredits: 'Out of credits', loading: 'Checking balance…', unavailable: 'Temporarily unavailable' };
 const BYOK = typeof KAREER_BYOK !== 'boolean' || KAREER_BYOK;
+const MANAGED = typeof KAREER_GATEWAY_URL !== 'string' || Boolean(KAREER_GATEWAY_URL);
 let bound = false, timer;
 const monthlyPlan = status => status?.subscriptions?.find(s => !['canceled', 'incomplete_expired'].includes(s.status));
 function draw(status) {
-  const managed = !BYOK || status?.mode !== 'byok';
+  const managed = MANAGED && (!BYOK || status?.mode !== 'byok');
   $('advanced-ai').hidden = !BYOK;
+  $('ai-mode').closest('.group').hidden = !MANAGED;
   $('ai-mode').value = managed ? 'managed' : 'byok';
   $('managed-ai').hidden = !managed;
   $('byok-connection').hidden = managed;
@@ -98,6 +100,7 @@ async function poll() {
 }
 export function setupBilling(snapshot) {
   const status = snapshot.aiStatus || { mode: 'byok', state: snapshot.hasApiKey ? 'ready' : 'activationNeeded' };
+  if (!MANAGED) { draw(status); return; }
   if (bound) { draw(status); return; }
   bound = true;
   $('ai-mode').onchange = async () => {

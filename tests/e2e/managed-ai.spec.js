@@ -1,5 +1,9 @@
 import { test, expect, ASHBY_HOST, GREENHOUSE_HOST } from './support/fixtures.js';
 
+test.beforeEach(({ kr }) => {
+  test.skip(!kr.gatewayOrigin, 'Managed AI tests require a gateway. Build with --gateway=https://gateway.kareer.test.');
+});
+
 async function mockGateway(kr, credits = 5) {
   await kr.worker.evaluate(({ credits, gateway }) => {
     const original = globalThis.fetch;

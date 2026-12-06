@@ -54,6 +54,7 @@ async function json(response) {
 }
 
 export async function managedOperation(operation, input = {}) {
+  if (!GATEWAY) throw new Error('Kareer AI is unavailable in this local build.');
   const secrets = await readSecrets();
   const signal = AbortSignal.timeout(20000);
   if (operation === 'activate') {
@@ -119,6 +120,7 @@ async function claim(c, signal) {
 }
 
 export async function managedRequest(options, signal) {
+  if (!GATEWAY) throw new Error('Kareer AI is unavailable in this local build.');
   const { licenseKey } = await readSecrets();
   if (!licenseKey) throw new Error('Activate your Kareer key in Settings.');
   if (typeof options.operation !== 'string' || !options.input || typeof options.input !== 'object') throw new Error('Invalid AI request.');

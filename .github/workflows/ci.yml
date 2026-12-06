@@ -32,11 +32,13 @@ jobs:
 
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:extension
+      - run: npm run test:e2e -- tests/e2e/shell.spec.js --grep 'a new installation'
+      - run: npm run build -- --gateway=https://gateway.kareer.test
       - run: npx web-ext lint --source-dir=dist/firefox
       - run: npm ci --prefix site
       - run: npm run typecheck --prefix site
       - run: npm run build --prefix site
-      - run: npx playwright install --with-deps chromium
       - run: npx playwright test --config tests/site/playwright.config.js
       - run: npm run test:e2e -- --max-failures=1
