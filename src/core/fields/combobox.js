@@ -248,7 +248,7 @@ export function clickFieldControl(element) {
   element.dispatchEvent(event);
 }
 
-export async function openCombobox(element) {
+export async function openCombobox(element, isCurrent = () => true) {
   detectAdapter().beforeComboboxOpen?.(element);
   if (element.getAttribute('aria-expanded') === 'true' && getComboboxMenus(element).length) return;
   const active = element.ownerDocument.activeElement;
@@ -263,10 +263,10 @@ export async function openCombobox(element) {
   clickFieldControl(target);
   detectAdapter().afterComboboxOpen?.(element);
   await delay(80);
-  if (menusClosed(element) && toggleBtn) clickFieldControl(toggleBtn);
+  if (isCurrent() && menusClosed(element) && toggleBtn) clickFieldControl(toggleBtn);
 }
 
-export async function waitForComboboxOptions(element, timeoutMs, locationQuery) {
+export async function waitForComboboxOptions(element, timeoutMs, locationQuery, isCurrent = () => true) {
   const { input } = resolveComboboxParts(element);
   const search = input && searchesByInput.get(input);
   const query = input?.value || '';
@@ -277,7 +277,7 @@ export async function waitForComboboxOptions(element, timeoutMs, locationQuery) 
   const deadline = Date.now() + (timeoutMs ?? (query ? 8000 : 3000));
   let previous = '', stableSince = Date.now();
   do {
-    if (!element.isConnected || input && (!input.isConnected || input.value !== query || searchesByInput.get(input) !== search)) return [];
+    if (!isCurrent() || !element.isConnected || input && (!input.isConnected || input.value !== query || searchesByInput.get(input) !== search)) return [];
     const menus = getComboboxMenus(element);
     const loading = element.getAttribute('aria-busy') === 'true' || menus.some(menu => {
       if (menu.getAttribute('aria-busy') === 'true') return true;

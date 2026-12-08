@@ -1,4 +1,4 @@
-import { captureJob, safeUrl } from './jobs.js';
+import { canRewriteApplication, captureJob, safeUrl } from './jobs.js';
 import { createSession, restoreSession, saveSession, bindTab, matchesSession } from './sessions.js';
 import { classifyPage, isVisible } from './pageClassifier.js';
 import { inspectValidation } from './validation.js';
@@ -92,6 +92,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       }
       const hasLocation = Boolean(job.location || job.workCountries?.length);
       session.job = samePage && !job.applicationStep ? job : { ...job,
+        applicationConfirmed: job.applicationConfirmed || previous?.applicationConfirmed === true,
         listingUrl: previous?.listingUrl || job.listingUrl,
         jobId: previous?.jobId || job.jobId,
         title: previous?.title || job.title,
@@ -205,7 +206,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     const stayActive = runnable.has(value) || (value === 'review' && getSettings().autoSubmit);
     if (!stayActive) {
       session.active = false;
-      inactivePage = inactiveSnapshot();
+      if (!disposed) inactivePage = inactiveSnapshot();
       if (session.materialRunRef && platform.capabilities.materials) void platform.materials.request('endRun', { sessionId: session.id, runRef: session.materialRunRef }).catch(() => {});
     }
     saveSession(session);
@@ -440,7 +441,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       if (!unchangedChoices) field.element.scrollIntoView?.({ block: 'center', behavior: 'instant' });
       logger.info(`Field action [${entry.source === 'ai' ? 'AI' : entry.source === 'saved' ? 'Saved' : 'Profile'}]: id=${field.id}, label="${field.label}"`);
       const started = Date.now();
-      const filled = unchangedChoices || await fillField(field, entry.value);
+      const filled = unchangedChoices || await fillField(field, entry.value, { isCurrent: () => token === generation && session?.active });
       const filledAt = Date.now();
       if (!await settleFields(signature, token, 'field action', field.id)) return false;
       const live = scanFormFields().find(f => f.id === field.id && f.label === field.label);
@@ -472,7 +473,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
   async function request(fields, context, token, signature, credits) {
     if (!guard(token)) return [];
     if (session?.job?.pendingHydration) await session.job.pendingHydration;
-    await harvestComboboxOptions(fields);
+    await harvestComboboxOptions(fields, undefined, { isCurrent: () => token === generation && session?.active });
     if (!await settleFields(signature, token, 'option harvesting')) return [];
     let failure;
     const onAiFailure = error => { failure = error; };
@@ -817,7 +818,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
             // Closed menus lose scanned options. Re-discover cached choices
             // before retrying; query text alone still cannot count as selection.
             const queries = new Map(choices.map(f => [f.id,step.answers[f.id]?.value || detectAdapter().profileValue?.(f,getProfile())]).filter(([,value]) => typeof value === 'string' && value));
-            await harvestComboboxOptions(choices,queries);
+            await harvestComboboxOptions(choices, queries, { isCurrent: () => token === generation && session?.active });
             if (!guard(token)) return;
           }
           for (const field of normalizeFieldsForAI(missing)) {
@@ -968,6 +969,10 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         bindTab(session);
         // restoreSession also approves bounded POST redirects between steps.
         session.currentUrl = window.location.href;
+        if (session.job && session.job.applicationConfirmed === undefined && canRewriteApplication(document, session)) {
+          session.job.applicationConfirmed = true;
+          saveSession(session);
+        }
       }
       if (session && pendingJob) updateJob(pendingJob);
       if (session?.active && platform.capabilities.materials) runMaterials = await snapshotMaterials(session, { resumeRun: true });
@@ -1143,8 +1148,9 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       if (userInitiated && session) status('paused', reason);
     },
     tick,
-    destroy() {
+    destroy(pauseReason) {
       disposed = true; pendingJob = null; generation++;
+      if (pauseReason && session?.active) status('paused', pauseReason);
       if (session?.frameOwner) void platform.frames.command(session.frameOwner.frameId,{action:'cancel'}).catch(()=>{});
       clearTimeout(timer); cancelDelay?.(); clearInterval(interval); observer?.disconnect(); unsubscribeNavigation?.(); unsubscribeEdits?.();
     },

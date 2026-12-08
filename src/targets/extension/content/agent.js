@@ -13,7 +13,7 @@ import { observeJobPage } from '../../../core/jobObserver.js';
  */
 const ANNOUNCE_DEBOUNCE_MS = 800;
 
-export function startAgent({ isTopFrame }) {
+export function startAgent({ isTopFrame, disabled }) {
   const fieldAgent = createFieldAgent();
   let timer = null;
   let lastCount = -1;
@@ -28,6 +28,7 @@ export function startAgent({ isTopFrame }) {
   }
 
   function announce({ force = false } = {}) {
+    if (disabled()) return;
     const fieldCount = countFields();
     const applicationEvidence = detectJobPage(document);
     const signature = JSON.stringify(applicationEvidence);
@@ -46,8 +47,9 @@ export function startAgent({ isTopFrame }) {
     timer = setTimeout(() => announce(), ANNOUNCE_DEBOUNCE_MS);
   }
 
-  api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  const onCommand = (message, _sender, sendResponse) => {
     if (message?.type !== MSG.FRAME_COMMAND) return;
+    if (disabled()) { sendResponse({ error: 'Kareer is disabled on this page.' }); return; }
     // Re-announce alongside work so a long-lived frame never goes stale.
     announce({ force: true });
     const command = message.command?.materials ? { ...message.command, materials: Object.fromEntries(Object.entries(message.command.materials).map(([kind, record]) => [kind, decodeMaterial(record)])) } : message.command;
@@ -55,7 +57,8 @@ export function startAgent({ isTopFrame }) {
       .then(sendResponse)
       .catch((err) => sendResponse({ error: err?.message || String(err) }));
     return true;
-  });
+  };
+  api.runtime.onMessage.addListener(onCommand);
 
   announce({ force: true });
 
@@ -70,6 +73,8 @@ export function startAgent({ isTopFrame }) {
       clearTimeout(timer);
       clearInterval(heartbeat);
       observer.disconnect();
+      api.runtime.onMessage.removeListener(onCommand);
+      void fieldAgent.handle({ action: 'cancel' });
     },
   };
 }

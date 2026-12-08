@@ -13,9 +13,29 @@ let pageObserver = null;
 let pageTimer = null;
 let unsubscribePageNavigation = null;
 let scheduleReconciliation = null;
+let cancelReconciliation = null;
 
 export function refreshPageDetection() {
   scheduleReconciliation?.();
+}
+
+function removePanel(pauseReason) {
+  unmountUI(pauseReason);
+  const root = document.getElementById(UI_IDS.CONTAINER);
+  if (root?.getAttribute('data-kr-host') === getHostName()) root.remove();
+}
+
+export function stopPageDetection() {
+  cancelReconciliation?.();
+  cancelReconciliation = null;
+  scheduleReconciliation = null;
+  clearTimeout(pageTimer);
+  pageTimer = null;
+  pageObserver?.disconnect();
+  pageObserver = null;
+  unsubscribePageNavigation?.();
+  unsubscribePageNavigation = null;
+  removePanel('Kareer is disabled on this page.');
 }
 
 function registerMenuCommands() {
@@ -42,9 +62,9 @@ function registerMenuCommands() {
  * Mounts the panel. Callers must await platform.storage.ready() first: core
  * reads storage synchronously, so a host with async storage has to be hydrated.
  */
-export function bootstrap() {
+export function bootstrap({ isPageDisabled = () => false } = {}) {
   // Only mount the main floating UI in the top-level window (not hidden sub-iframes)
-  if (window.self !== window.top) {
+  if (window.self !== window.top || isPageDisabled()) {
     return;
   }
 
@@ -52,8 +72,11 @@ export function bootstrap() {
     initializeStorage();
     registerMenuCommands();
     let reconciliation = 0;
+    let stopped = false;
     let lastEvidence = '';
     const reconcile = async () => {
+      if (stopped) return;
+      if (isPageDisabled()) { removePanel('Kareer is disabled on this page.'); return; }
       const token = ++reconciliation;
       const url = document.location.href;
       let evidence = detectJobPage();
@@ -71,7 +94,8 @@ export function bootstrap() {
           }
         }
       }
-      if (token !== reconciliation || document.location.href !== url) return;
+      if (stopped || token !== reconciliation || document.location.href !== url) return;
+      if (isPageDisabled()) { removePanel('Kareer is disabled on this page.'); return; }
       // A user can activate the panel while a frame/session lookup is pending.
       const currentEvidence = detectJobPage();
       if (currentEvidence.eligible) evidence = currentEvidence;
@@ -81,16 +105,14 @@ export function bootstrap() {
         logger.info('Page detection', evidence);
       }
       if (!evidence.eligible) {
-        unmountUI();
-        const root = document.getElementById(UI_IDS.CONTAINER);
-        if (root?.getAttribute('data-kr-host') === getHostName()) root.remove();
+        removePanel();
         return;
       }
       const job = captureJob();
       mountUI();
       syncJobContext(job);
       job.pendingHydration?.then(() => {
-        if (document.location.href === job.applicationUrl || document.location.href === job.listingUrl) syncJobContext(job);
+        if (!stopped && (document.location.href === job.applicationUrl || document.location.href === job.listingUrl)) syncJobContext(job);
       });
     };
     const schedule = () => {
@@ -100,6 +122,8 @@ export function bootstrap() {
     };
     clearTimeout(pageTimer);
     pageTimer = null;
+    cancelReconciliation?.();
+    cancelReconciliation = () => { stopped = true; };
     scheduleReconciliation = schedule;
     pageObserver?.disconnect();
     pageObserver = observeJobPage(document, schedule);

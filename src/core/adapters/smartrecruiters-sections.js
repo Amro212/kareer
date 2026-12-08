@@ -97,7 +97,7 @@ async function fillRow(doc, row, record, overwrite, isCurrent) {
       if (done.has(key) || value === '' || field.currentValue && field.currentValue !== 'false' && !overwrite && !clearingCurrent) { done.add(key); continue; }
       done.add(key);
       // fillCombobox searches with the value and commits only an exact owned option.
-      if (!await fillField(field, field.type === 'combobox' ? String(value) : value)) logger.warn(`SmartRecruiters ${key}: the editor did not accept the saved value.`);
+      if (!await fillField(field, field.type === 'combobox' ? String(value) : value, { isCurrent })) logger.warn(`SmartRecruiters ${key}: the editor did not accept the saved value.`);
       if (key === 'current') break;
     }
   }

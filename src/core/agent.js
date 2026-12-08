@@ -44,6 +44,7 @@ export function createFieldAgent() {
     const page = classifyPage();
     if (['confirmation','captcha'].includes(page.type)) { cache.clear(); return {fields:[],pageType:page.type,reason:page.reason}; }
     if (page.type === 'application') await detectAdapter().prepareSections?.(document, getProfile(),{isCurrent});
+    if (!isCurrent()) return {error:'Frame operation cancelled.'};
     if (page.type === 'application') await detectAdapter().prepareFields?.(document, getProfile(), { overwrite: overwriteExisting,isCurrent });
     if (!isCurrent()) return {error:'Frame operation cancelled.'};
     const scanned = scanFormFields(document);
@@ -52,7 +53,8 @@ export function createFieldAgent() {
     const targets = scanned.filter((field) => field.type !== 'file' && unfilled(field, overwriteExisting) && !selectedMaterials[materialKind(field)]);
     if (!targets.length) return { fields: [], pageType: page.type };
 
-    await harvestComboboxOptions(targets);
+    await harvestComboboxOptions(targets, undefined, { isCurrent });
+    if (!isCurrent()) return {error:'Frame operation cancelled.'};
     return {
       fields: normalizeFieldsForAI(targets, { overwriteExisting }),
       pageType: page.type,
@@ -60,21 +62,24 @@ export function createFieldAgent() {
   }
 
   async function searchOptions({ queries = [] } = {}) {
+    const token = generation, isCurrent = () => token === generation;
     const wanted = new Map(queries.map((query) => [query.fieldId, query.searchQuery]));
     const fields = [...cache.values()].filter((field) => field.type === 'combobox' && wanted.has(field.id));
     if (!fields.length) return { fields: [] };
 
-    await harvestComboboxOptions(fields, wanted);
+    await harvestComboboxOptions(fields, wanted, { isCurrent });
+    if (!isCurrent()) return {error:'Frame operation cancelled.'};
     const discovered = fields.filter((field) => field.options.length);
     return { fields: normalizeFieldsForAI(discovered) };
   }
 
   async function fill({ answers = [] } = {}) {
     const results = [];
-    const token=generation;
+    const token = generation, isCurrent = () => token === generation;
+    const cancelled = { error: 'Frame fill cancelled.', results };
 
     for (const answer of answers) {
-      if (token!==generation) return {error:'Frame fill cancelled.',results};
+      if (!isCurrent()) return cancelled;
       if (['confirmation','captcha'].includes(classifyPage().type)) return {error:classifyPage().reason,results};
       const field = cache.get(answer.fieldId);
       if (!field) {
@@ -96,18 +101,22 @@ export function createFieldAgent() {
         field.element = resolveLive(field);
         const before = field.currentValue;
         const unchangedChoices = field.widget === 'ats-choice' && (await verifyField(field, answer.value)).verified;
+        if (!isCurrent()) return cancelled;
         if (!unchangedChoices) {
           scrollToField(field.element);
           highlightActiveField(field.element);
         }
 
-        const didFill = unchangedChoices || await fillField(field, answer.value);
+        const didFill = unchangedChoices || await fillField(field, answer.value, { isCurrent });
+        if (!isCurrent()) return cancelled;
         await new Promise((resolve) => setTimeout(resolve, field.type === 'combobox' ? 250 : 80));
+        if (!isCurrent()) return cancelled;
 
         field.element = resolveLive(field);
         const verification = didFill
           ? await verifyField(field, answer.value)
           : { verified: false, actualValue: '', error: 'No exact option was selected or the field rejected the value' };
+        if (!isCurrent()) return cancelled;
 
         if (verification.verified) {
           const creditImproved = verifiedCreditImprovement(field, answer, verification.actualValue, before);
@@ -143,18 +152,20 @@ export function createFieldAgent() {
   }
 
   async function uploadResume({ overwriteExisting = false, materials = {} } = {}) {
-    const token=generation;
+    const token = generation, isCurrent = () => token === generation;
     if (['confirmation','captcha'].includes(classifyPage().type)) return {error:classifyPage().reason};
     selectedMaterials = materials;
     const allFileFields = scanFormFields(document).filter((field) => field.type === 'file');
     deduplicateFields(allFileFields);
     const fields = allFileFields.filter((field) => isResumeField(field, allFileFields) && !materials.resume);
-    const results = await applyGeneratedMaterials(scanFormFields(document), materials, { overwriteExisting, isCurrent: () => token === generation });
+    const results = await applyGeneratedMaterials(scanFormFields(document), materials, { overwriteExisting, isCurrent });
     for (const field of fields) {
+      if (!isCurrent()) break;
       field.element = field.element?.isConnected ? field.element : (scanFormFields(document).find(f => f.id === field.id)?.element || field.element);
       if (!overwriteExisting && !unfilled(field)) continue;
       cache.set(field.id, field);
-      const didFill = await uploadResumeAndWait(field,{isCurrent:()=>token===generation});
+      const didFill = await uploadResumeAndWait(field, { isCurrent });
+      if (!isCurrent()) break;
       field.element = field.element?.isConnected ? field.element : (scanFormFields(document).find(f => f.id === field.id)?.element || field.element);
       const verification = didFill ? await verifyField(field, '') : { verified: false, actualValue: '', error: 'No stored resume' };
       results.push({

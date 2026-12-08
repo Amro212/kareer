@@ -1,22 +1,23 @@
 import { api, sendMessage } from '../shared/browser.js';
 import { MSG } from '../shared/protocol.js';
 import { APP_VERSION, STORAGE_KEYS } from '../../../core/constants.js';
+import { DISABLED_PAGES_KEY, isPageDisabled, pageKey } from '../shared/page-preferences.js';
 
 const $ = (id) => document.getElementById(id);
 
-const isPageTab = (tab) => /^https?:/.test(tab?.url || '');
+const isPageTab = (tab) => Boolean(pageKey(tab?.url));
 
 /**
  * Normally the active tab is the page under the popup. When the popup is opened
- * as a tab itself, or the active tab is an extension page, fall back to the most
- * recently used real page in the window.
+ * as a tab itself, use the most recently used web page in the window.
  */
-function activeTab() {
+async function activeTab() {
+  const popupTab = await new Promise(resolve => api.tabs.getCurrent(resolve));
   return new Promise((resolve) => {
     api.tabs.query({ currentWindow: true }, (tabs) => {
       const list = tabs || [];
       const active = list.find((tab) => tab.active);
-      if (isPageTab(active)) {
+      if (isPageTab(active) || !popupTab || active?.id !== popupTab.id) {
         resolve(active);
         return;
       }
@@ -49,8 +50,25 @@ async function init() {
   void sendMessage({ type: MSG.AI_STATUS }).then(showStatus).catch(() => {});
 
   const tab = await activeTab();
-  if (tab?.id !== undefined) {
+  const hasWebPage = typeof tab?.id === 'number' && isPageTab(tab);
+  const toggleAccess = $('toggle-page-access');
+  let pageDisabled = isPageDisabled(snapshot?.data?.[DISABLED_PAGES_KEY], tab?.url);
+
+  async function showPageState() {
+    toggleAccess.textContent = pageDisabled ? 'Enable Kareer on this page' : 'Disable Kareer on this page';
+    $('toggle-panel').disabled = !hasWebPage || pageDisabled;
+    if (!hasWebPage) {
+      $('note').textContent = 'Open a web page to use Kareer.';
+      return;
+    }
+    if (pageDisabled) {
+      $('field-count').textContent = '0';
+      $('note').textContent = 'Kareer is disabled on this page.';
+      return;
+    }
+    $('note').textContent = '';
     const response = await askFrames(tab.id);
+    if (pageDisabled) return;
     const frames = response?.frames || [];
     if (frames.length) {
       const withFields = frames.filter((f) => f.fieldCount > 0);
@@ -65,10 +83,24 @@ async function init() {
     }
   }
 
-  $('toggle-panel').onclick = async () => {
-    const current = await activeTab();
-    if (current?.id === undefined) return;
-    api.tabs.sendMessage(current.id, { type: MSG.TOGGLE_PANEL }, { frameId: 0 }, () => void api.runtime.lastError);
+  toggleAccess.disabled = !hasWebPage;
+  toggleAccess.onclick = async () => {
+    toggleAccess.disabled = true;
+    try {
+      const response = await sendMessage({ type: MSG.PAGE_DISABLED_SET, tabId: tab.id, url: tab.url, disabled: !pageDisabled });
+      if (typeof response?.disabled !== 'boolean') throw new Error(response?.error || 'Could not change page access.');
+      pageDisabled = response.disabled;
+      await showPageState();
+    } catch (err) {
+      $('note').textContent = err.message;
+    } finally {
+      toggleAccess.disabled = false;
+    }
+  };
+
+  $('toggle-panel').onclick = () => {
+    if (!hasWebPage || pageDisabled) return;
+    api.tabs.sendMessage(tab.id, { type: MSG.TOGGLE_PANEL }, { frameId: 0 }, () => void api.runtime.lastError);
     window.close();
   };
 
@@ -80,6 +112,7 @@ async function init() {
     await sendMessage({ type: MSG.MATERIALS, operation: 'open' });
     window.close();
   };
+  await showPageState();
 }
 
 init().catch((err) => {

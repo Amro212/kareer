@@ -124,6 +124,95 @@ test('generic ordinary forms and misleading headings stay clear', async ({ kr })
   await expect(page.locator('#kareer-root')).toHaveCount(0);
 });
 
+test('pull-request selection checkboxes do not launch Kareer', async ({ kr }) => {
+  const page = await kr.context.newPage();
+  await page.route('**/pulls?*', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<main><h1>All pull requests</h1><h3 id="resume-pr">Feature/resume tailor</h3><input type="checkbox" aria-labelledby="resume-pr"><h3 id="name-pr">Fix profile name edits</h3><input type="checkbox" aria-labelledby="name-pr"></main>',
+  }));
+  await page.goto(kr.fixtureUrl('pulls', undefined, '?q=is%3Apr+state%3Aclosed'));
+  await expect(page.locator('input[type="checkbox"]')).toHaveCount(2);
+  await page.waitForTimeout(700);
+  await expect(page.locator('#kareer-root')).toHaveCount(0);
+});
+
+test('a chat composer stays clear and rewrite waits for application evidence', async ({ kr }) => {
+  const page = await kr.context.newPage();
+  await page.route('**/chat-activation', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<main><h1>Chat</h1><section><div id="editor" role="textbox" aria-label="Message" contenteditable="true"></div><div role="button">Submit application</div></section></main>',
+  }));
+  await page.goto(kr.fixtureUrl('chat-activation'));
+  const editor = page.locator('#editor');
+  const badge = page.locator('#kareer-inline-rewrite');
+  await editor.focus();
+  await page.waitForTimeout(700);
+  await expect(page.locator('#kareer-root')).toHaveCount(0);
+  await expect(badge).toBeHidden();
+
+  const response = await kr.worker.evaluate(async url => {
+    const tabs = await chrome.tabs.query({});
+    return await chrome.tabs.sendMessage(tabs.find(tab => tab.url === url).id, { type: 'kr:toggle-panel' });
+  }, page.url());
+  expect(response).toEqual({ ok: true });
+  await expect(page.locator('#kr-main-panel')).toBeVisible();
+  await page.locator('h1').evaluate(heading => { heading.textContent = 'Work experience'; });
+  await editor.blur();
+  await editor.focus();
+  await expect(badge).toBeHidden();
+
+  await page.locator('h1').evaluate(heading => { heading.textContent = 'Job Application'; });
+  await editor.blur();
+  await editor.focus();
+  await expect(badge).toBeVisible();
+  expect(kr.openrouter.requests).toHaveLength(0);
+});
+
+test('inline rewrite follows a confirmed application to narrative-only steps and reloads', async ({ kr }) => {
+  const page = await kr.context.newPage();
+  const laterStep = '<h1>Application questions</h1><label>Why this role?<textarea id="answer"></textarea></label>';
+  let html = '<h1>Job Application</h1><label>Email<input type="email"></label>';
+  await page.route('**/rewrite-continuity', route => route.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto(kr.fixtureUrl('rewrite-continuity'));
+  await expect(page.locator('#kr-main-panel')).toBeVisible();
+  await expect.poll(async () => (await kr.readStorage('kr:sessions'))?.length).toBe(1);
+
+  html = laterStep;
+  await page.evaluate(markup => { document.body.querySelector('h1').remove(); document.body.querySelector('label').remove(); document.body.insertAdjacentHTML('afterbegin', markup); }, html);
+  await page.locator('#answer').focus();
+  await expect(page.locator('#kareer-inline-rewrite')).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('#kareer-root')).toHaveCount(1);
+  await page.locator('#answer').focus();
+  await expect(page.locator('#kareer-inline-rewrite')).toBeVisible();
+  expect(kr.openrouter.requests).toHaveLength(0);
+});
+
+test('inline rewrite restores an application saved before confirmation was stored', async ({ kr }) => {
+  const url = kr.fixtureUrl('saved-application-questions');
+  const listingUrl = kr.fixtureUrl('jobs/engineer');
+  await kr.worker.evaluate(async ({ url, listingUrl }) => {
+    await chrome.storage.local.set({
+      'kr:sessions': ['saved-application'],
+      'kr:sessions:saved-application': {
+        id: 'saved-application', identityVersion: 2, currentUrl: url,
+        job: { title: 'Engineer', listingUrl, applicationUrl: url },
+        status: 'idle', active: false, history: [], steps: {},
+      },
+    });
+  }, { url, listingUrl });
+  const page = await kr.context.newPage();
+  await page.route(url, route => route.fulfill({
+    contentType: 'text/html',
+    body: '<h1>Application questions</h1><label>Why this role?<textarea></textarea></label>',
+  }));
+  await page.goto(url);
+  await expect.poll(async () => (await kr.readStorage('kr:sessions:saved-application'))?.job.applicationConfirmed).toBe(true);
+  await page.locator('textarea').focus();
+  await expect(page.locator('#kareer-inline-rewrite')).toBeVisible();
+});
+
 test('autofill stays closed until a job listing contains an application', async ({ kr }) => {
   const page = await kr.context.newPage();
   const contacts = '<label>Full name<input></label><label>Email<input type=email></label>';
