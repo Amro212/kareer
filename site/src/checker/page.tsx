@@ -263,7 +263,7 @@ export function AtsResumeCheckerPage() {
   return <>
     <section className="wrap checker-hero" aria-labelledby="checker-title">
       <div className="checker-intro">
-        <h1 id="checker-title">Free ATS <span>Resume Checker</span></h1>
+        <h1 id="checker-title">Free ATS <br />Resume <span>Checker</span></h1>
         <p>See what’s readable, spot missing skills, and check your edits against the job.</p>
       </div>
       <form className="checker-form" onSubmit={check} autoComplete="off">

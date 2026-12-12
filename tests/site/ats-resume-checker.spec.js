@@ -98,6 +98,30 @@ test('checker html and discovery links are available without scripts', async ({ 
   expect(await (await request.get('/sitemap.xml')).text()).toContain(`<loc>https://kareer.itsamro.me${route}</loc>`);
 });
 
+test('checker highlight follows the word when the heading wraps', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(route);
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [1661, 1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const heading = page.getByRole('heading', { level: 1 });
+    for (const size of ['auto', '5em']) {
+      const offset = await heading.evaluate((title, size) => {
+        title.style.width = size;
+        const span = title.querySelector('span');
+        const style = getComputedStyle(span, '::after');
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        range.setStart(span.firstChild, span.textContent.indexOf('Checker'));
+        const word = range.getBoundingClientRect();
+        const right = span.getBoundingClientRect().right - parseFloat(style.right);
+        return Math.abs(right - parseFloat(style.width) / 2 - (word.left + word.width / 2));
+      }, size);
+      expect(offset, 'highlight center at ' + width + 'px, heading width ' + size).toBeLessThan(3);
+    }
+  }
+});
+
 test('checker homepage and initial tool load leave file parsers unloaded', async ({ page, context }) => {
   const requested = [];
   context.on('request', request => requested.push(request.url()));

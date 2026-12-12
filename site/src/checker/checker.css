@@ -8,10 +8,10 @@
   gap: 36px clamp(40px, 6.5vw, 100px); padding-block: clamp(42px, 5vw, 76px) 72px;
 }
 .checker-intro { grid-area: intro; align-self: end; }
-.checker-intro h1 { margin: 0 0 22px; font-size: clamp(3rem, 5.45vw, 4.9rem); line-height: 1.01; }
-.checker-intro h1 span { display: block; width: fit-content; position: relative; isolation: isolate; }
+.checker-intro h1 { margin: 0 0 22px; font-size: clamp(3rem, 5.45vw, 4.35rem); line-height: 1.01; }
+.checker-intro h1 span { display: inline-block; position: relative; isolation: isolate; }
 .checker-intro h1 span::after {
-  content: ""; position: absolute; right: -.01em; width: 49%; bottom: .02em; height: .22em;
+  content: ""; position: absolute; right: 0; width: 100%; bottom: .02em; height: .22em;
   background: var(--lime); z-index: -1; transform: rotate(-2deg); transform-origin: left;
   clip-path: polygon(0 22%,98% 0,100% 85%,2% 99%);
 }
