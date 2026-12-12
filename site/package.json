@@ -6,6 +6,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "node build.mjs",
     "typecheck": "tsc --project tsconfig.json",
+    "test:checker": "node --experimental-strip-types --test ../tests/unit/ats-resume-checker.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -14,9 +15,11 @@
     "@radix-ui/react-switch": "1.4.1",
     "@radix-ui/react-tabs": "1.2.1",
     "@radix-ui/react-tooltip": "1.4.1",
+    "@zip.js/zip.js": "2.25.1",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "motion": "14.3.0",
+    "pdfjs-dist": "6.4.299",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.0"
