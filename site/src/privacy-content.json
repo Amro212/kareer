@@ -47,7 +47,7 @@
   {
     "id": "telemetry",
     "title": "Collection and Sharing",
-    "html": "<p>Kareer does not sell applicant data or run advertising or browsing-history analytics. It retains the billing and managed AI accounting metadata described above. It does not continuously upload profiles or documents. The fictional website demo makes no AI requests. Website, infrastructure, payment and AI providers have their own policies.</p>"
+    "html": "<p>Kareer does not sell applicant data or run advertising or browsing-history analytics. It retains the billing and managed AI accounting metadata described above. It does not continuously upload profiles or documents. The fictional website demo makes no AI requests. The <a href=\"/tools/ats-resume-checker/\">ATS Resume Checker</a> processes files and pasted text in the open browser tab. The checker keeps inputs and reports in tab memory and does not send them to Kareer, a store, or an AI provider. Store links contain a fixed campaign tag. Website, infrastructure, payment and AI providers have their own policies.</p>"
   },
   {
     "id": "control",

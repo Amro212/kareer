@@ -416,7 +416,7 @@ test('robots and sitemap point to the canonical indexable pages', async ({ reque
   expect(await robots.text()).toContain(`Sitemap: ${origin}/sitemap.xml`);
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.ok()).toBe(true);
-  const paths = ['/', '/setup/', '/pricing/', '/compatibility/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/', '/privacy/', '/security/', '/terms/'];
+  const paths = ['/', '/setup/', '/pricing/', '/compatibility/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/', '/tools/ats-resume-checker/', '/privacy/', '/security/', '/terms/'];
   const titles = new Set();
   const descriptions = new Set();
   expect(Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1])).toEqual(paths.map(path => origin + path));

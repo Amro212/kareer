@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { TextReveal } from '@/components/ui/text-reveal';
@@ -13,10 +13,9 @@ import offers from '../../src/core/offers.json';
 import credits from '../../src/core/credits.json';
 import { creditCount, pricingPlans, requestCosts } from './pricing';
 import { Compatibility, SimplifyComparison, TailoringGuide } from './guides';
+import { chromeStore, firefoxStore } from './browser-stores';
 
 const github = 'https://github.com/Amro212/kareer';
-const chromeStore = 'https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf';
-const firefoxStore = 'https://addons.mozilla.org/addon/kareer/';
 const setup = '/setup/';
 
 function Brand() {
@@ -37,16 +36,17 @@ function Header({ home }: { home: boolean }) {
   </header>;
 }
 
-function Footer() {
+function Footer({ showVersion }: { showVersion: boolean }) {
   const [version, setVersion] = useState('');
   useEffect(() => {
+    if (!showVersion) return;
     const controller = new AbortController();
     fetch('/version.json', { signal: controller.signal }).then(response => response.ok ? response.json() : null).then(data => { if (typeof data?.version === 'string') setVersion(data.version); }).catch(() => { });
     return () => controller.abort();
-  }, []);
+  }, [showVersion]);
   return <footer className="site-footer wrap" id="open-source">
     <div><Brand /><p>A little less busywork.<br />A little more you.</p></div>
-    <div className="footer-links"><a href={chromeStore}>Chrome Web Store</a><a href={firefoxStore}>Firefox Add-ons</a><a href={setup}>Install & setup</a><a href="/compatibility/">Compatibility</a><a href="/pricing/">Pricing</a><a href="/compare/simplify-alternative/">Kareer vs. Simplify</a><a href="/privacy/">Privacy</a><a href="/security/">Security</a><a href="/terms/">Terms</a><a href="/llms.txt">AI site index</a><a href={github} target="_blank" rel="noopener noreferrer">GitHub <Icon name="diagonal" size={14} /></a><a href={`${github}/issues`} target="_blank" rel="noopener noreferrer">Report a bug</a></div>
+    <div className="footer-links"><a href={chromeStore}>Chrome Web Store</a><a href={firefoxStore}>Firefox Add-ons</a><a href={setup}>Install & setup</a><a href="/tools/ats-resume-checker/">ATS Resume Checker</a><a href="/compatibility/">Compatibility</a><a href="/pricing/">Pricing</a><a href="/compare/simplify-alternative/">Kareer vs. Simplify</a><a href="/privacy/">Privacy</a><a href="/security/">Security</a><a href="/terms/">Terms</a><a href="/llms.txt">AI site index</a><a href={github} target="_blank" rel="noopener noreferrer">GitHub <Icon name="diagonal" size={14} /></a><a href={`${github}/issues`} target="_blank" rel="noopener noreferrer">Report a bug</a></div>
     <div className="footer-note"><span>Made for the other side of the application.</span><span>Source available · FSL-1.1-MIT{version ? ` · v${version}` : ''}</span></div>
   </footer>;
 }
@@ -241,7 +241,7 @@ function Security() {
   </div>;
 }
 
-export function App({ page = 'home' }: { page?: string }) {
+export function App({ page = 'home', children }: { page?: string; children?: ReactNode }) {
   const home = page === 'home';
-  return <TooltipProvider><a className="skip-link" href="#main">Skip to content</a><Header home={home} /><main id="main">{home ? <Home /> : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found wrap"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><Button asChild className="lime-button"><a href="/">Back to Kareer <Icon name="arrow" /></a></Button></section>}</main><Footer /></TooltipProvider>;
+  return <TooltipProvider><a className="skip-link" href="#main">Skip to content</a><Header home={home} /><main id="main">{page === 'ats-resume-checker' ? children : home ? <Home /> : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found wrap"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><Button asChild className="lime-button"><a href="/">Back to Kareer <Icon name="arrow" /></a></Button></section>}</main><Footer showVersion={page !== 'ats-resume-checker'} /></TooltipProvider>;
 }

@@ -64,6 +64,7 @@ export function TailoringGuide() {
           <li>Open each document in the Kareer workspace and edit the draft. Use the PDF preview to check page breaks and alignment.</li>
           <li>Choose <strong>Download PDF</strong> or <strong>Download Word</strong> from the Download menu. Use PDF or Word (.docx) based on the application’s requirements.</li>
         </ol>
+        <p>Check the exported résumé against the posting with the <a href="/tools/ats-resume-checker/">free ATS Resume Checker</a>.</p>
         <p><a href="/#documents">Try the fictional document preview</a> or <a href="/setup/">install Kareer</a>. The <a href="/privacy/#ai-transmission">privacy policy</a> explains what context is sent for optional AI.</p>
       </section>
     </article>

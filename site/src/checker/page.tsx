@@ -1,0 +1,418 @@
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Icon } from '@/components/site-icon';
+import { chromeStore, firefoxStore } from '../browser-stores';
+import { analyzeResume, maxFileBytes, maxPostingCharacters, maxResumeCharacters, plainTextDocument, ReaderError, type DetectedField, type ResumeAnalysis, type ResumeDocument } from './analysis';
+import { samplePosting, sampleResume } from './sample';
+import { vocabularyVersion } from './skills';
+import './checker.css';
+
+type Reader = (file: File, signal: AbortSignal) => Promise<ResumeDocument>;
+type Mode = 'file' | 'text';
+type ReportData = { document: ResumeDocument; analysis: ResumeAnalysis; hasPosting: boolean };
+const readerModules = { pdf: () => import('./read-pdf'), docx: () => import('./read-docx') };
+const campaign = '?utm_source=kareer.itsamro.me&utm_medium=website&utm_campaign=ats-resume-checker';
+const tailoring = '/guides/tailor-resume-and-cover-letter/';
+const reportColumns = '(min-width: 760px)';
+
+function sourceLabel(document: ResumeDocument, line: number) {
+  const source = document.lines[line];
+  if (source.page) return `Page ${source.page}, line ${line + 1}`;
+  if (source.region) return `Word ${source.region}, line ${line + 1}`;
+  return `Line ${line + 1}`;
+}
+
+function highlight(text: string, term: string) {
+  // Avoid marking the wrong occurrence when a line mentions the skill twice.
+  const start = text.indexOf(term);
+  if (start < 0 || start !== text.lastIndexOf(term)) return text;
+  return <>{text.slice(0, start)}<mark>{term}</mark>{text.slice(start + term.length)}</>;
+}
+
+function makeReport(document: ResumeDocument, posting: string): ReportData {
+  if (document.lines.length > 3000) throw new ReaderError('This résumé contains too many lines. Choose a shorter copy.');
+  return { document, analysis: analyzeResume(document, posting), hasPosting: Boolean(posting.trim()) };
+}
+
+export function AtsResumeCheckerPage() {
+  const [active, setActive] = useState(false);
+  const [mode, setMode] = useState<Mode>('file');
+  const [file, setFile] = useState<File>();
+  const [resume, setResume] = useState('');
+  const [posting, setPosting] = useState('');
+  const [reader, setReader] = useState<Reader>();
+  const [report, setReport] = useState<ReportData>();
+  const [error, setError] = useState('');
+  const [readerError, setReaderError] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [readyMessage, setReadyMessage] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+  const reportHeading = useRef<HTMLHeadingElement>(null);
+  const sourceId = useRef(0);
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setActive(true);
+    return () => { sourceId.current++; pending.current?.abort(); };
+  }, []);
+  useEffect(() => {
+    if (report) {
+      reportHeading.current?.focus({ preventScroll: true });
+      reportHeading.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [report]);
+
+  function invalidateReport() {
+    pending.current?.abort();
+    pending.current = null;
+    setError('');
+    setScanning(false);
+    setReport(undefined);
+  }
+
+  function replaceSource() {
+    invalidateReport();
+    setReaderError('');
+    sourceId.current++;
+    if (picker.current) picker.current.value = '';
+    setFile(undefined);
+    setReader(undefined);
+    setReadyMessage('');
+    setResume('');
+  }
+
+  async function selectFile(next?: File, multiple = false) {
+    invalidateReport();
+    setReaderError('');
+    const id = ++sourceId.current;
+    setFile(undefined);
+    setReader(undefined);
+    setReadyMessage('');
+    if (multiple) {
+      setError('Choose one file at a time.');
+      return;
+    }
+    if (!next) return;
+    const extension = next.name.match(/\.(pdf|docx)$/i)?.[1].toLowerCase();
+    if (extension !== 'pdf' && extension !== 'docx') {
+      if (picker.current) picker.current.value = '';
+      setError('Choose a PDF or DOCX file. You can also paste your résumé.');
+      return;
+    }
+    if (next.size > maxFileBytes || next.size === 0) {
+      if (picker.current) picker.current.value = '';
+      setError('Choose a non-empty file of 10 MB or less.');
+      return;
+    }
+    setFile(next);
+    setReadyMessage('Preparing the local file reader…');
+    try {
+      const module = await readerModules[extension]();
+      if (id !== sourceId.current) return;
+      setReader(() => module.readFile);
+      setReadyMessage(`${extension.toUpperCase()} reader ready. You can check this file offline.`);
+    } catch {
+      if (id !== sourceId.current) return;
+      setReadyMessage('');
+      setReaderError('The file reader could not load. Reload the page while online, or paste the résumé text.');
+    }
+  }
+
+  async function check(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canCheck || tooLong) return;
+    invalidateReport();
+    const controller = new AbortController();
+    pending.current = controller;
+    setScanning(true);
+    try {
+      const result = mode === 'file' && file && reader ? await reader(file, controller.signal) : plainTextDocument(resume);
+      if (pending.current === controller) setReport(makeReport(result, posting));
+    } catch (failure) {
+      if (pending.current === controller) {
+        setError(failure instanceof ReaderError ? failure.message :
+          'This file could not be read. Export a fresh PDF or DOCX copy, or paste your résumé.');
+      }
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setScanning(false);
+      }
+    }
+  }
+
+  function showSample() {
+    replaceSource();
+    setMode('text');
+    setResume(sampleResume);
+    setPosting(samplePosting);
+    setReport(makeReport(plainTextDocument(sampleResume), samplePosting));
+  }
+
+  const tooLong = posting.length > maxPostingCharacters || (mode === 'text' && resume.length > maxResumeCharacters);
+  const wordCount = posting.match(/\S+/g)?.length ?? 0;
+  const canCheck = active && !scanning && (mode === 'text' ? Boolean(resume.trim()) : Boolean(file && reader));
+  const hasDraft = Boolean(file || resume || posting || error);
+  const message = mode === 'file' ? readerError || error : error;
+  const input = () => mode === 'file' ? picker.current : document.getElementById('checker-resume');
+  return <>
+    <section className="wrap checker-hero" aria-labelledby="checker-title">
+      <div className="checker-intro">
+        <div>
+          <h1 id="checker-title">Free ATS Resume Checker</h1>
+          <p>See how your résumé reads as plain text. Add a job description to spot missing skills and find the lines that match.</p>
+        </div>
+        <svg className="checker-illustration" aria-hidden="true" viewBox="0 0 242 156" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15 118h28m119 17h60M22 126h12M180 23l8-10m2 21 15-4M42 36l-10-6m7 17H24" />
+          <g transform="rotate(9 114 80)">
+            <rect x="78" y="16" width="91" height="119" rx="8" fill="var(--lime)" />
+          </g>
+          <g transform="rotate(-8 101 78)">
+            <rect x="57" y="22" width="94" height="118" rx="7" fill="currentColor" />
+            <rect x="53" y="18" width="94" height="118" rx="7" fill="#fffef9" />
+            <circle cx="78" cy="43" r="12" fill="var(--lime)" stroke="none" />
+            <circle cx="78" cy="40" r="4" fill="currentColor" stroke="none" />
+            <path d="M71 51q7-13 14 0Z" fill="currentColor" />
+            <path d="M99 39h33m-33 8h21M68 65h62m-62 9h48m-48 22h62m-62 10h32m-32 10h50" />
+            <path d="M68 87h36" stroke="var(--lime)" strokeWidth="8" />
+            <path d="M68 87h36" />
+          </g>
+          <path d="m181 104 29 25" strokeWidth="14" /><path d="m183 104 28 24" strokeWidth="8" stroke="var(--lime)" />
+          <circle cx="158" cy="86" r="34" fill="currentColor" />
+          <circle cx="156" cy="83" r="34" fill="var(--lime)" />
+          <circle cx="156" cy="83" r="26" fill="#fffef9" />
+          <path d="m143 84 9 9 18-21" strokeWidth="5" />
+        </svg>
+      </div>
+      <form className="checker-form" onSubmit={check} autoComplete="off">
+        <div className="checker-inputs">
+          <div className="checker-input">
+            <Tabs value={mode} onValueChange={next => { invalidateReport(); setDragging(false); setMode(next === 'text' ? 'text' : 'file'); }}>
+              <div className="checker-input-head">
+                <h2>Your résumé</h2>
+                <TabsList aria-label="Résumé input">
+                  <TabsTrigger value="file">Choose a file</TabsTrigger>
+                  <TabsTrigger value="text">Paste text</TabsTrigger>
+                </TabsList>
+              </div>
+              <TabsContent value="file" forceMount hidden={mode !== 'file'}>
+                <div className="checker-drop" data-dragging={dragging} data-filled={Boolean(file)}
+                  onDragOver={event => { event.preventDefault(); setDragging(true); }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={event => {
+                    event.preventDefault();
+                    setDragging(false);
+                    const files = event.dataTransfer.files;
+                    if (!files.length || !active) return;
+                    if (picker.current) picker.current.value = '';
+                    void selectFile(files[0], files.length > 1);
+                  }}>
+                  <input id="checker-file" ref={picker} type="file" accept=".pdf,.docx" aria-label="Résumé file"
+                    aria-describedby="checker-file-help" disabled={!active} onChange={event => void selectFile(event.currentTarget.files?.[0])} />
+                  <span className="checker-upload"><Icon name={file ? 'file' : 'upload'} size={25} /></span>
+                  {file ? <><strong>{file.name}</strong><span id="checker-file-help">{Math.ceil(file.size / 1000).toLocaleString('en')} KB · <u>Replace file</u></span></> :
+                    <><strong>{dragging ? 'Drop your résumé here' : <>Drop your résumé or <u>browse files</u></>}</strong>
+                      <span id="checker-file-help">PDF or DOCX up to 10&nbsp;MB. PDFs up to 20&nbsp;pages.</span></>}
+                </div>
+              </TabsContent>
+              <TabsContent value="text" forceMount hidden={mode !== 'text'}>
+                <textarea id="checker-resume" aria-label="Résumé text" value={resume} spellCheck={false} autoCorrect="off"
+                  aria-invalid={resume.length > maxResumeCharacters}
+                  placeholder="Paste your résumé, including section headings and dates…" onChange={event => { invalidateReport(); setResume(event.currentTarget.value); }} />
+              </TabsContent>
+            </Tabs>
+          </div>
+          <div className="checker-input">
+            <div className="checker-input-head">
+              <h2><label htmlFor="checker-posting">Job description <span>Optional</span></label></h2>
+              {wordCount > 0 && <span className="checker-count">{wordCount.toLocaleString('en')} {wordCount === 1 ? 'word' : 'words'}</span>}
+            </div>
+            <textarea id="checker-posting" value={posting} spellCheck={false} autoCorrect="off" aria-invalid={posting.length > maxPostingCharacters}
+              placeholder="Paste the job posting here, including required and preferred qualifications…" onChange={event => { invalidateReport(); setPosting(event.currentTarget.value); }} />
+          </div>
+        </div>
+        <p className="checker-status" role="status">{scanning ? 'Reading your résumé in this tab…' : mode === 'file' ? readyMessage : ''}</p>
+        {tooLong ? <p className="checker-error" role="alert">{posting.length > maxPostingCharacters ? 'Shorten the job description to 40,000 characters or fewer.' : 'Shorten your résumé to 100,000 characters or fewer.'}</p> :
+          message && <p className="checker-error" role="alert">{message}</p>}
+        <div className="checker-actions">
+          <Button type="submit" size="lg" className="lime-button" disabled={!canCheck || tooLong}>{scanning ? 'Checking…' : 'Check résumé'} <Icon name="arrow" size={18} /></Button>
+          {hasDraft ? <button type="button" className="checker-clear" onClick={() => { replaceSource(); setPosting(''); input()?.focus(); }}>Clear</button> :
+            <button type="button" className="checker-clear" disabled={!active} onClick={showSample}><Icon name="play" size={16} /> Try a sample</button>}
+          <p className="checker-privacy"><Icon name="lock" size={16} /> Private to this tab. No sign-up or uploads.</p>
+        </div>
+        <noscript><p className="checker-help">Enable JavaScript to run the checker in your browser.</p></noscript>
+      </form>
+    </section>
+    {report && <Report report={report} heading={reportHeading} onEdit={() => {
+      input()?.focus({ preventScroll: true });
+      input()?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }} />}
+    <section className="wrap checker-method" aria-labelledby="checker-method">
+      <h2 id="checker-method">How this ATS résumé check works</h2>
+      <div>
+        <h3>Check the reading order</h3>
+        <p>Read the extracted text from top to bottom. If a scan has no text layer, use a text-based PDF or Word copy. If columns jump between sections, try a single-column copy. Move contact details into the body if they only appear in a Word header or footer.</p>
+        <h3>Compare the wording with the posting</h3>
+        <p>Check whether your résumé mentions each skill and where it appears. Kareer recognizes common aliases like React.js and React. Exact wording can still matter when a recruiter uses an exact-keyword filter.</p>
+        <h3>Understand the coverage percentage</h3>
+        <p>Coverage is Kareer’s estimate for the recognized skills in the posting. Required skills count 3 points, other stated qualifications count 2, and preferred skills count 1. Each counts once. Hiring teams choose their own filters, evaluations, and screening questions.</p>
+        <p className="checker-help">English skills vocabulary v{vocabularyVersion}. This service uses the ESCO classification of the European Commission. Kareer adapted terms and aliases from the <a href="https://www.onetcenter.org/database.html">O*NET® 31.0 Database</a> by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA) under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. O*NET® is a trademark of USDOL/ETA. Kareer is responsible for the adaptations. <a href="https://esco.ec.europa.eu/en/use-esco/download/privacy-statement">ESCO reuse terms</a> · <a href="/assets/licenses/pdfjs-LICENSE.txt">PDF.js license</a> · <a href="/assets/licenses/zip-js-LICENSE.txt">zip.js license</a></p>
+      </div>
+    </section>
+  </>;
+}
+
+function Report({ report, heading, onEdit }: { report: ReportData; heading: RefObject<HTMLHeadingElement | null>; onEdit: () => void }) {
+  const { document, analysis, hasPosting } = report;
+  const [filter, setFilter] = useState('All');
+  const visible = analysis.requirements.filter(item => filter === 'All' || Boolean(item.evidence.length) === (filter === 'Matched'));
+  const missing = analysis.requirements.length - analysis.matched;
+  const [desktop, setDesktop] = useState(() => window.matchMedia(reportColumns).matches);
+  const [tab, setTab] = useState('lines');
+  const [target, setTarget] = useState<{ line: number }>();
+  useEffect(() => {
+    const query = window.matchMedia(reportColumns);
+    const update = () => setDesktop(query.matches);
+    query.addEventListener('change', update);
+    update();
+    return () => query.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    if (!target || tab !== 'lines') return;
+    const line = window.document.getElementById(`checker-line-${target.line + 1}`);
+    line?.focus({ preventScroll: true });
+    line?.scrollIntoView({ block: 'nearest' });
+  }, [tab, target, desktop]);
+
+  const evidenceLink = (line: number) => <a className="checker-evidence-link" href={`#checker-line-${line + 1}`} onClick={event => {
+    event.preventDefault();
+    setTab('lines');
+    setTarget({ line });
+  }}>{sourceLabel(document, line)}</a>;
+  const groups: [string, DetectedField[]][] = [
+    ['Contact', analysis.fields.contact], ['Sections', analysis.fields.headings],
+    ['Work history', analysis.fields.work], ['Education', analysis.fields.education],
+  ];
+  const extracted = <div className="checker-inspector">
+    <h3>Extracted text</h3>
+    {document.lines.length ? <ol className="checker-lines" aria-label="Extracted résumé lines">
+      {document.lines.map((line, index) => <li key={index} id={`checker-line-${index + 1}`} tabIndex={-1}
+        className={target?.line === index ? 'checker-line-selected' : undefined}>
+        <span className="checker-line-number" aria-hidden="true">{index + 1}</span>
+        <div>{(line.page || line.region) && (index === 0 || line.page !== document.lines[index - 1].page || line.region !== document.lines[index - 1].region) &&
+          <small>{line.page ? `Page ${line.page}` : `Word ${line.region}`}</small>}{line.text}</div>
+      </li>)}
+    </ol> : <p>No text was extracted.</p>}
+  </div>;
+  const detected = <div className="checker-inspector">
+    <h3>Detected fields</h3>
+    {groups.map(([name, fields]) => <section className="checker-fields" key={name}>
+      <h4>{name}</h4>
+      {fields.length ? <ul>{fields.map(field => <li key={`${field.line}-${field.label}-${field.value}`}>
+        <span>{field.label}</span><strong>{field.value}</strong>{evidenceLink(field.line)}
+      </li>)}</ul> : <p>None detected.</p>}
+    </section>)}
+  </div>;
+  const coverageMessage = !hasPosting ? 'Add a job description to check coverage.' :
+    !analysis.readable ? 'Coverage needs readable résumé text.' : 'Kareer found no scorable skills in this posting.';
+  return <section className="wrap checker-report" aria-labelledby="checker-report-title">
+    <div className="checker-report-head">
+      <h2 id="checker-report-title" ref={heading} tabIndex={-1}>Your résumé report</h2>
+      <button type="button" className="checker-clear" onClick={onEdit}><Icon name="arrow-up" size={16} /> Edit inputs</button>
+    </div>
+    <div className="checker-result-grid">
+      <section className="checker-result">
+        <h3>File readiness</h3>
+        <Badge appearance="tag" variant={!analysis.readable ? 'danger' : analysis.findings.length ? 'yellow' : 'olive'}>
+          {!analysis.readable ? 'No readable text' : analysis.findings.length ? 'Text found · Review suggested' : 'Text found'}
+        </Badge>
+        {document.format === 'text' && <p>File layout is unavailable for pasted text.</p>}
+        {analysis.findings.length > 0 && <ul className="checker-findings">{analysis.findings.map(finding => <li key={finding.code}>
+          <strong>{finding.label}</strong><p>{finding.detail}</p>{finding.line !== undefined && evidenceLink(finding.line)}
+        </li>)}</ul>}
+        {analysis.readable && <>
+          <ul className="checker-contact">
+            {['Email', 'Phone'].map(label => {
+              const detected = analysis.fields.contact.some(item => item.label === label);
+              return <li key={label} data-detected={detected}><Icon name={detected ? 'check' : 'alert'} size={16} />
+                {label} {detected ? 'detected' : 'not detected'}
+              </li>;
+            })}
+          </ul>
+          <a className="checker-jump" href="#checker-source">Inspect text and fields <Icon name="arrow" size={15} /></a>
+        </>}
+      </section>
+      <section className="checker-result checker-coverage">
+        <div className="checker-score-row">
+          {analysis.coverage !== null && <div className="checker-meter">
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <circle cx="50" cy="50" r="45" />
+              <circle cx="50" cy="50" r="45" pathLength="100" strokeDasharray={analysis.coverage + ' 100'} />
+            </svg>
+            <span className="checker-score">{analysis.coverage}%</span>
+          </div>}
+          <div>
+            <h3>Posting coverage</h3>
+            {analysis.coverage === null ? <p>{coverageMessage}</p> : <>
+              <p>{analysis.matched} of {analysis.requirements.length} recognized skills found</p>
+              <p>{analysis.matchedWeight} of {analysis.totalWeight} weighted points{document.partial ? ' on extracted pages' : ''}</p>
+            </>}
+          </div>
+        </div>
+        {analysis.missingRequired.length > 0 && <>
+          <h4>Required skills missing from the text</h4>
+          <ul className="checker-missing">{analysis.missingRequired.map(requirement => <li key={requirement.skill}>{requirement.skill}</li>)}</ul>
+        </>}
+        {analysis.coverage !== null && <p className="checker-note">This measures skill mentions. It can’t predict a hiring decision.</p>}
+      </section>
+    </div>
+    {analysis.manual.length > 0 && <section className="checker-detail checker-review">
+      <h3><Icon name="alert" size={19} /> Review manually ({analysis.manual.length})</h3>
+      <p>These lines include qualifications or wording the score can’t fully assess.</p>
+      <ul className="checker-manual">{analysis.manual.map(clause => <li key={clause}>{clause}</li>)}</ul>
+    </section>}
+    {analysis.readable && analysis.requirements.length > 0 && <section className="checker-detail">
+      <div className="checker-report-head">
+        <h3>Requirement evidence</h3>
+        <div className="checker-filters" role="group" aria-label="Filter skills">
+          {Object.entries({ All: analysis.requirements.length, Missing: missing, Matched: analysis.matched }).map(([name, count]) =>
+            <button key={name} type="button" aria-pressed={filter === name} disabled={!count} onClick={() => setFilter(name)}>{name} <span>{count}</span></button>)}
+        </div>
+      </div>
+      <p className="checker-advice">{missing ? 'For each gap, add a specific example only if you’ve used the skill.' : 'All recognized skills appear in the text. Check that your examples show how you used them.'}</p>
+      <ul className="checker-requirements">{visible.map(requirement => <li key={requirement.skill}>
+        <div className="checker-requirement-title">
+          <h4>{requirement.skill}</h4>
+          <span>{requirement.weight === 3 ? 'Required' : requirement.weight === 1 ? 'Preferred' : 'Stated qualification'} · {requirement.weight} {requirement.weight === 1 ? 'point' : 'points'}</span>
+        </div>
+        <blockquote><small>Job posting</small>{highlight(requirement.excerpt, requirement.wording)}</blockquote>
+        <div>
+          {requirement.evidence.length ? requirement.evidence.map(evidence => <div className="checker-quote" key={evidence.line}>
+            <div><Badge appearance="tag" variant={evidence.wording === 'Exact wording' ? 'olive' : 'blue'}>{evidence.wording}</Badge>
+            {evidenceLink(evidence.line)}{evidence.endLine !== undefined && evidenceLink(evidence.endLine)}</div>
+            <p>{highlight(document.lines.slice(evidence.line, (evidence.endLine ?? evidence.line) + 1).map(line => line.text).join(' '), evidence.term)}</p>
+            {evidence.context && <span>{evidence.context}</span>}
+          </div>) : <div className="checker-gap"><Icon name="search" size={16} /> Missing from résumé</div>}
+        </div>
+      </li>)}</ul>
+    </section>}
+    <div id="checker-source" tabIndex={-1}>
+      {desktop ? <div className="checker-source-grid">{extracted}{detected}</div> :
+        <Tabs value={tab} onValueChange={setTab} className="checker-source-tabs">
+          <TabsList aria-label="Résumé report views"><TabsTrigger value="lines">Extracted text</TabsTrigger><TabsTrigger value="fields">Detected fields</TabsTrigger></TabsList>
+          <TabsContent value="lines">{extracted}</TabsContent><TabsContent value="fields">{detected}</TabsContent>
+        </Tabs>}
+    </div>
+    <aside className="checker-next">
+      <div><h3>Ready to apply?</h3><p>Use Kareer to fill applications from your saved profile.</p></div>
+      <div className="checker-next-actions">
+        <Button asChild className="lime-button"><a href={chromeStore + campaign}>Get for Chrome</a></Button>
+        <Button asChild variant="outline"><a href={firefoxStore + campaign}>Get for Firefox</a></Button>
+        <a href={tailoring}>Read the tailoring guide</a>
+      </div>
+    </aside>
+  </section>;
+}

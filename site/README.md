@@ -12,7 +12,7 @@ npm run preview --prefix site -- --host 127.0.0.1 --port 4177
 ```
 
 Production output is `site-dist/`. The build prerenders home, setup, pricing, compatibility, the Simplify comparison,
-the tailoring guide, privacy, security, terms and the 404 page. Vite copies `robots.txt`,
+the tailoring guide, the ATS Resume Checker, privacy, security, terms and the 404 page. Vite copies `robots.txt`,
 `sitemap.xml` and `llms.txt` from `public/`. The build generates `pricing.md` from the
 same plan and request-cost data used by the pricing page. The build preserves the
 custom domain, verification file, and version metadata. **Deploy website**
@@ -25,6 +25,7 @@ Focused checks (Playwright uses the root repository's existing test dependency):
 
 ```sh
 node --test tests/unit/site-build.test.js
+npm run test:checker --prefix site
 npx playwright test --config tests/site/playwright.config.js
 ```
 
@@ -58,6 +59,33 @@ handling for one-time entrances.
 The homepage heading, definition and setup links are visible before hydration.
 The demo and other sections that opt into a scroll entrance respect reduced motion.
 Keyboard focus settles a pending entrance immediately.
+
+## ATS Resume Checker
+
+The checker uses an independent Vite entry on `/tools/ats-resume-checker/` with the
+shared Cojeev shell. PDF.js and zip.js load only after a matching file is selected.
+Once the reader is ready, the file can be checked offline in the same tab. Inputs
+and reports are kept in tab memory. The report cites the extracted lines behind
+the findings, and coverage measures recognized skills in English postings.
+Switching between a file and pasted text preserves both drafts until Clear.
+The evidence filters distinguish missing skills from matching lines. Review
+the original wording for unscored alternatives, credentials and experience
+duration. Coverage measures mentions and cannot predict hiring decisions.
+
+The versioned vocabulary records ESCO skill URIs and O*NET-SOC source occupation
+codes where applicable. When revising the vocabulary or coverage rules, run the
+32-pair synthetic corpus and review the four holdout cases across tech, business,
+healthcare and trades. The unit checks also exercise vocabulary spellings in
+both directions, mixed priorities, negation and wrapped evidence. The focused
+Playwright spec checks generated PDF and DOCX files against the production build.
+
+After the checker is live, inspect its canonical URL in Search Console and
+confirm the sitemap includes it. At 30, 60 and 90 days from publication, export
+page-filtered organic impressions and clicks. In the store dashboards, filter
+referrals or downloads by `utm_campaign=ats-resume-checker` where available.
+Record Chrome listing visits separately from installs unless install attribution
+is available. Record unavailable attribution as such. The checker sends no
+client-side analytics events.
 
 ## Search visibility checks
 
