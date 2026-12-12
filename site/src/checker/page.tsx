@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -11,11 +11,12 @@ import './checker.css';
 
 type Reader = (file: File, signal: AbortSignal) => Promise<ResumeDocument>;
 type Mode = 'file' | 'text';
-type ReportData = { document: ResumeDocument; analysis: ResumeAnalysis; hasPosting: boolean };
+type ReportData = { document: ResumeDocument; analysis: ResumeAnalysis; hasPosting: boolean; delta?: number; sample?: boolean };
 const readerModules = { pdf: () => import('./read-pdf'), docx: () => import('./read-docx') };
 const campaign = '?utm_source=kareer.itsamro.me&utm_medium=website&utm_campaign=ats-resume-checker';
 const tailoring = '/guides/tailor-resume-and-cover-letter/';
 const reportColumns = '(min-width: 760px)';
+const maxLines = 3000;
 
 function sourceLabel(document: ResumeDocument, line: number) {
   const source = document.lines[line];
@@ -32,8 +33,89 @@ function highlight(text: string, term: string) {
 }
 
 function makeReport(document: ResumeDocument, posting: string): ReportData {
-  if (document.lines.length > 3000) throw new ReaderError('This résumé contains too many lines. Choose a shorter copy.');
+  if (document.lines.length > maxLines) throw new ReaderError('This résumé contains too many lines. Choose a shorter copy.');
   return { document, analysis: analyzeResume(document, posting), hasPosting: Boolean(posting.trim()) };
+}
+
+function Meter({ value, demo = false }: { value: number; demo?: boolean }) {
+  return <div className="checker-meter">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="45" />
+      <circle cx="50" cy="50" r="45" pathLength="100" strokeDasharray={value + ' 100'} />
+    </svg>
+    <span key={value} className={demo ? 'checker-demo-score' : 'checker-score'}>{value}%</span>
+  </div>;
+}
+
+function Sample({ active, onTry }: { active: boolean; onTry: (resume: string) => void }) {
+  const [extras, setExtras] = useState<string[]>([]);
+  const text = sampleResume.replace('Postgres, Git', ['Postgres', 'Git', ...extras].join(', '));
+  const result = useMemo(() => analyzeResume(plainTextDocument(text), samplePosting), [text]);
+  return <section aria-label="Interactive example" className="checker-demo" data-complete={result.coverage === 100}>
+    <div className="checker-demo-head">
+      <span><Icon name="briefcase" size={16} /> Front-end developer</span>
+      <small>Example</small>
+    </div>
+    <div className="checker-demo-body">
+      <div className="checker-demo-meter" aria-live="polite" aria-atomic="true">
+        <Meter value={result.coverage!} demo />
+        <span>Skill coverage</span>
+      </div>
+      <div>
+        <strong>{result.matched} of {result.requirements.length} skills matched</strong>
+        <p>{extras.length === 2 ? 'All sample skills matched' : 'Try adding a missing skill'}</p>
+        <div className="checker-extras">
+          {['Docker', 'Kubernetes'].map(skill => {
+            const included = extras.includes(skill);
+            return <button key={skill} type="button" aria-pressed={included} disabled={!active}
+              onClick={() => setExtras(included ? extras.filter(item => item !== skill) : [...extras, skill])}>
+              <Icon name={included ? 'check' : 'plus'} size={15} /> {skill}
+            </button>;
+          })}
+        </div>
+      </div>
+    </div>
+    <button type="button" className="checker-try" onClick={() => onTry(text)} disabled={!active}>
+      <Icon name="play" size={15} /> Try a sample <Icon name="arrow" size={16} />
+    </button>
+  </section>;
+}
+
+function DraftPreview({ posting, resume, ready, report }: {
+  posting: string; resume: string; ready: boolean; report?: ReportData;
+}) {
+  const job = useDeferredValue(posting);
+  const text = useDeferredValue(resume);
+  const preview = useMemo(() => {
+    if (report) return report.analysis;
+    if (!job.trim() || job.length > maxPostingCharacters || text.length > maxResumeCharacters) return;
+    const document = plainTextDocument(text);
+    if (document.lines.length <= maxLines) return analyzeResume(document, job);
+  }, [job, text, report]);
+  const score = preview?.coverage ?? null;
+  const skills = preview?.requirements ?? [];
+  return <section className="checker-draft" aria-label="Check preview" data-scored={score !== null}>
+    <div className="checker-draft-body">
+      {score !== null && <Meter value={score} demo />}
+      <div aria-live="polite" aria-atomic="true">
+        <strong>{score !== null ? (report ? 'Posting coverage' : 'Live skill coverage') :
+          ready ? 'Résumé ready' : 'Add your résumé'}</strong>
+        <p>{score !== null && <span className="sr-only">{score}% · </span>}
+          <span>{skills.length ? skills.length + (skills.length === 1 ? ' skill recognized' : ' skills recognized') :
+            job.trim() ? 'No preview available' : 'Add a posting to compare skills'}</span>
+        </p>
+      </div>
+    </div>
+    {skills.length > 0 && <ul>{skills.slice(0, 6).map(item => {
+      const found = item.evidence.length > 0;
+      return <li key={item.skill} data-match={score === null ? undefined : found ? 'matched' : 'missing'}>
+        {score !== null && <><Icon name={found ? 'check' : 'minus'} size={14} /><span className="sr-only">{found ? 'Matched' : 'Missing'} </span></>}
+        {item.skill}
+      </li>;
+    })}
+      {skills.length > 6 && <li>+{skills.length - 6} more</li>}</ul>}
+    {report && <a href="#checker-report-title">View report <Icon name="arrow" size={16} /></a>}
+  </section>;
 }
 
 export function AtsResumeCheckerPage() {
@@ -53,6 +135,7 @@ export function AtsResumeCheckerPage() {
   const reportHeading = useRef<HTMLHeadingElement>(null);
   const sourceId = useRef(0);
   const pending = useRef<AbortController | null>(null);
+  const previousScore = useRef<number | null>(null);
 
   useEffect(() => {
     setActive(true);
@@ -75,6 +158,7 @@ export function AtsResumeCheckerPage() {
 
   function replaceSource() {
     invalidateReport();
+    previousScore.current = null;
     setReaderError('');
     sourceId.current++;
     if (picker.current) picker.current.value = '';
@@ -130,7 +214,13 @@ export function AtsResumeCheckerPage() {
     setScanning(true);
     try {
       const result = mode === 'file' && file && reader ? await reader(file, controller.signal) : plainTextDocument(resume);
-      if (pending.current === controller) setReport(makeReport(result, posting));
+      if (pending.current === controller) {
+        const next = makeReport(result, posting);
+        const score = next.analysis.coverage;
+        if (score !== null && previousScore.current !== null) next.delta = score - previousScore.current;
+        previousScore.current = score;
+        setReport(next);
+      }
     } catch (failure) {
       if (pending.current === controller) {
         setError(failure instanceof ReaderError ? failure.message :
@@ -144,12 +234,24 @@ export function AtsResumeCheckerPage() {
     }
   }
 
-  function showSample() {
+  function showSample(text: string) {
     replaceSource();
     setMode('text');
-    setResume(sampleResume);
+    setResume(text);
     setPosting(samplePosting);
-    setReport(makeReport(plainTextDocument(sampleResume), samplePosting));
+    const sample = makeReport(plainTextDocument(text), samplePosting);
+    previousScore.current = sample.analysis.coverage;
+    setReport({ ...sample, sample: true });
+  }
+
+  function startOwnResume() {
+    replaceSource();
+    setPosting('');
+    setMode('file');
+    requestAnimationFrame(() => {
+      picker.current?.focus({ preventScroll: true });
+      picker.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
   }
 
   const tooLong = posting.length > maxPostingCharacters || (mode === 'text' && resume.length > maxResumeCharacters);
@@ -161,31 +263,8 @@ export function AtsResumeCheckerPage() {
   return <>
     <section className="wrap checker-hero" aria-labelledby="checker-title">
       <div className="checker-intro">
-        <div>
-          <h1 id="checker-title">Free ATS Resume Checker</h1>
-          <p>See how your résumé reads as plain text. Add a job description to spot missing skills and find the lines that match.</p>
-        </div>
-        <svg className="checker-illustration" aria-hidden="true" viewBox="0 0 242 156" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M15 118h28m119 17h60M22 126h12M180 23l8-10m2 21 15-4M42 36l-10-6m7 17H24" />
-          <g transform="rotate(9 114 80)">
-            <rect x="78" y="16" width="91" height="119" rx="8" fill="var(--lime)" />
-          </g>
-          <g transform="rotate(-8 101 78)">
-            <rect x="57" y="22" width="94" height="118" rx="7" fill="currentColor" />
-            <rect x="53" y="18" width="94" height="118" rx="7" fill="#fffef9" />
-            <circle cx="78" cy="43" r="12" fill="var(--lime)" stroke="none" />
-            <circle cx="78" cy="40" r="4" fill="currentColor" stroke="none" />
-            <path d="M71 51q7-13 14 0Z" fill="currentColor" />
-            <path d="M99 39h33m-33 8h21M68 65h62m-62 9h48m-48 22h62m-62 10h32m-32 10h50" />
-            <path d="M68 87h36" stroke="var(--lime)" strokeWidth="8" />
-            <path d="M68 87h36" />
-          </g>
-          <path d="m181 104 29 25" strokeWidth="14" /><path d="m183 104 28 24" strokeWidth="8" stroke="var(--lime)" />
-          <circle cx="158" cy="86" r="34" fill="currentColor" />
-          <circle cx="156" cy="83" r="34" fill="var(--lime)" />
-          <circle cx="156" cy="83" r="26" fill="#fffef9" />
-          <path d="m143 84 9 9 18-21" strokeWidth="5" />
-        </svg>
+        <h1 id="checker-title">Free ATS <span>Resume Checker</span></h1>
+        <p>See what’s readable, spot missing skills, and check your edits against the job.</p>
       </div>
       <form className="checker-form" onSubmit={check} autoComplete="off">
         <div className="checker-inputs">
@@ -194,8 +273,8 @@ export function AtsResumeCheckerPage() {
               <div className="checker-input-head">
                 <h2>Your résumé</h2>
                 <TabsList aria-label="Résumé input">
-                  <TabsTrigger value="file">Choose a file</TabsTrigger>
-                  <TabsTrigger value="text">Paste text</TabsTrigger>
+                  <TabsTrigger value="file"><Icon name="file" size={16} /> Choose a file</TabsTrigger>
+                  <TabsTrigger value="text"><Icon name="clipboard" size={16} /> Paste text</TabsTrigger>
                 </TabsList>
               </div>
               <TabsContent value="file" forceMount hidden={mode !== 'file'}>
@@ -212,9 +291,30 @@ export function AtsResumeCheckerPage() {
                   }}>
                   <input id="checker-file" ref={picker} type="file" accept=".pdf,.docx" aria-label="Résumé file"
                     aria-describedby="checker-file-help" disabled={!active} onChange={event => void selectFile(event.currentTarget.files?.[0])} />
-                  <span className="checker-upload"><Icon name={file ? 'file' : 'upload'} size={25} /></span>
+                  {file ? <span className="checker-upload"><Icon name={reader ? 'check' : 'file'} size={25} /></span> :
+                    <svg className="checker-illustration" aria-hidden="true" viewBox="0 0 242 156" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M15 118h28m119 17h60M22 126h12M180 23l8-10m2 21 15-4M42 36l-10-6m7 17H24" />
+                      <g transform="rotate(9 114 80)">
+                        <rect x="78" y="16" width="91" height="119" rx="8" fill="var(--lime)" />
+                      </g>
+                      <g transform="rotate(-8 101 78)">
+                        <rect x="57" y="22" width="94" height="118" rx="7" fill="currentColor" />
+                        <rect x="53" y="18" width="94" height="118" rx="7" fill="#fffef9" />
+                        <circle cx="78" cy="43" r="12" fill="var(--lime)" stroke="none" />
+                        <circle cx="78" cy="40" r="4" fill="currentColor" stroke="none" />
+                        <path d="M71 51q7-13 14 0Z" fill="currentColor" />
+                        <path d="M99 39h33m-33 8h21M68 65h62m-62 9h48m-48 22h62m-62 10h32m-32 10h50" />
+                        <path d="M68 87h36" stroke="var(--lime)" strokeWidth="8" />
+                        <path d="M68 87h36" />
+                      </g>
+                      <path d="m181 104 29 25" strokeWidth="14" /><path d="m183 104 28 24" strokeWidth="8" stroke="var(--lime)" />
+                      <circle cx="158" cy="86" r="34" fill="currentColor" />
+                      <circle cx="156" cy="83" r="34" fill="var(--lime)" />
+                      <circle cx="156" cy="83" r="26" fill="#fffef9" />
+                      <path d="m143 84 9 9 18-21" strokeWidth="5" />
+                    </svg>}
                   {file ? <><strong>{file.name}</strong><span id="checker-file-help">{Math.ceil(file.size / 1000).toLocaleString('en')} KB · <u>Replace file</u></span></> :
-                    <><strong>{dragging ? 'Drop your résumé here' : <>Drop your résumé or <u>browse files</u></>}</strong>
+                    <><strong>{dragging ? 'Release to select' : 'Drop your résumé here'}</strong>
                       <span id="checker-file-help">PDF or DOCX up to 10&nbsp;MB. PDFs up to 20&nbsp;pages.</span></>}
                 </div>
               </TabsContent>
@@ -231,44 +331,64 @@ export function AtsResumeCheckerPage() {
               {wordCount > 0 && <span className="checker-count">{wordCount.toLocaleString('en')} {wordCount === 1 ? 'word' : 'words'}</span>}
             </div>
             <textarea id="checker-posting" value={posting} spellCheck={false} autoCorrect="off" aria-invalid={posting.length > maxPostingCharacters}
-              placeholder="Paste the job posting here, including required and preferred qualifications…" onChange={event => { invalidateReport(); setPosting(event.currentTarget.value); }} />
+              placeholder="Paste a job posting to compare skills…" onChange={event => { invalidateReport(); previousScore.current = null; setPosting(event.currentTarget.value); }} />
           </div>
         </div>
         <p className="checker-status" role="status">{scanning ? 'Reading your résumé in this tab…' : mode === 'file' ? readyMessage : ''}</p>
         {tooLong ? <p className="checker-error" role="alert">{posting.length > maxPostingCharacters ? 'Shorten the job description to 40,000 characters or fewer.' : 'Shorten your résumé to 100,000 characters or fewer.'}</p> :
           message && <p className="checker-error" role="alert">{message}</p>}
         <div className="checker-actions">
-          <Button type="submit" size="lg" className="lime-button" disabled={!canCheck || tooLong}>{scanning ? 'Checking…' : 'Check résumé'} <Icon name="arrow" size={18} /></Button>
-          {hasDraft ? <button type="button" className="checker-clear" onClick={() => { replaceSource(); setPosting(''); input()?.focus(); }}>Clear</button> :
-            <button type="button" className="checker-clear" disabled={!active} onClick={showSample}><Icon name="play" size={16} /> Try a sample</button>}
-          <p className="checker-privacy"><Icon name="lock" size={16} /> Private to this tab. No sign-up or uploads.</p>
+          {mode === 'file' && !file && !tooLong ?
+            <Button type="button" size="lg" className="lime-button" disabled={!active} onClick={() => picker.current?.click()}>
+              <Icon name="upload" size={19} /> Select résumé
+            </Button> :
+            <Button type="submit" size="lg" className="lime-button" disabled={!canCheck || tooLong}>{scanning ? 'Checking…' : 'Check résumé'} <Icon name="arrow" size={18} /></Button>}
+          {hasDraft && <button type="button" className="checker-clear" onClick={() => { replaceSource(); setPosting(''); input()?.focus(); }}>Clear</button>}
         </div>
+        <p className="checker-privacy"><Icon name="lock" size={15} /> Stays in this tab. No uploads or sign-up.</p>
         <noscript><p className="checker-help">Enable JavaScript to run the checker in your browser.</p></noscript>
       </form>
+      <div className="checker-preview">
+        {hasDraft ? <DraftPreview posting={posting} resume={mode === 'text' ? resume : ''} ready={canCheck && !tooLong && !error} report={report} /> :
+          <Sample active={active} onTry={showSample} />}
+      </div>
     </section>
-    {report && <Report report={report} heading={reportHeading} onEdit={() => {
+    {report && <Report report={report} heading={reportHeading} onStart={startOwnResume} onEdit={() => {
       input()?.focus({ preventScroll: true });
       input()?.scrollIntoView({ block: 'center', behavior: 'instant' });
     }} />}
     <section className="wrap checker-method" aria-labelledby="checker-method">
-      <h2 id="checker-method">How this ATS résumé check works</h2>
+      <h2 id="checker-method">How it works</h2>
       <div>
-        <h3>Check the reading order</h3>
-        <p>Read the extracted text from top to bottom. If a scan has no text layer, use a text-based PDF or Word copy. If columns jump between sections, try a single-column copy. Move contact details into the body if they only appear in a Word header or footer.</p>
-        <h3>Compare the wording with the posting</h3>
-        <p>Check whether your résumé mentions each skill and where it appears. Kareer recognizes common aliases like React.js and React. Exact wording can still matter when a recruiter uses an exact-keyword filter.</p>
-        <h3>Understand the coverage percentage</h3>
-        <p>Coverage is Kareer’s estimate for the recognized skills in the posting. Required skills count 3 points, other stated qualifications count 2, and preferred skills count 1. Each counts once. Hiring teams choose their own filters, evaluations, and screening questions.</p>
+        <details>
+          <summary><h3>Check the reading order</h3></summary>
+          <p>Follow the extracted lines from top to bottom. If columns get mixed up, try a single column. For a scan with no text layer, paste the text or export a text-based PDF.</p>
+        </details>
+        <details>
+          <summary><h3>Compare the wording with the posting</h3></summary>
+          <p>Select a skill to see the lines behind it. Kareer recognizes common aliases such as React.js for React. Use the posting’s wording when it accurately describes your work.</p>
+        </details>
+        <details>
+          <summary><h3>Understand the coverage percentage</h3></summary>
+          <p>Each recognized skill counts once. Required skills earn 3 points, other qualifications earn 2, and preferred skills earn 1. Coverage is the share of available points found in your résumé.</p>
+        </details>
+        <details>
+          <summary><h3>Sources and licenses</h3></summary>
         <p className="checker-help">English skills vocabulary v{vocabularyVersion}. This service uses the ESCO classification of the European Commission. Kareer adapted terms and aliases from the <a href="https://www.onetcenter.org/database.html">O*NET® 31.0 Database</a> by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA) under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. O*NET® is a trademark of USDOL/ETA. Kareer is responsible for the adaptations. <a href="https://esco.ec.europa.eu/en/use-esco/download/privacy-statement">ESCO reuse terms</a> · <a href="/assets/licenses/pdfjs-LICENSE.txt">PDF.js license</a> · <a href="/assets/licenses/zip-js-LICENSE.txt">zip.js license</a></p>
+        </details>
       </div>
     </section>
   </>;
 }
 
-function Report({ report, heading, onEdit }: { report: ReportData; heading: RefObject<HTMLHeadingElement | null>; onEdit: () => void }) {
+function Report({ report, heading, onEdit, onStart }: {
+  report: ReportData; heading: RefObject<HTMLHeadingElement | null>; onEdit: () => void; onStart: () => void;
+}) {
   const { document, analysis, hasPosting } = report;
   const [filter, setFilter] = useState('All');
   const visible = analysis.requirements.filter(item => filter === 'All' || Boolean(item.evidence.length) === (filter === 'Matched'));
+  const [selected, setSelected] = useState('');
+  const requirement = visible.find(item => item.skill === selected) ?? visible.find(item => item.evidence.length) ?? visible[0];
   const missing = analysis.requirements.length - analysis.matched;
   const [desktop, setDesktop] = useState(() => window.matchMedia(reportColumns).matches);
   const [tab, setTab] = useState('lines');
@@ -321,7 +441,10 @@ function Report({ report, heading, onEdit }: { report: ReportData; heading: RefO
   return <section className="wrap checker-report" aria-labelledby="checker-report-title">
     <div className="checker-report-head">
       <h2 id="checker-report-title" ref={heading} tabIndex={-1}>Your résumé report</h2>
-      <button type="button" className="checker-clear" onClick={onEdit}><Icon name="arrow-up" size={16} /> Edit inputs</button>
+      <div className="checker-next-actions">
+        <button type="button" className="checker-clear" onClick={onEdit}><Icon name="arrow-up" size={16} /> {report.sample ? 'Edit sample' : 'Edit inputs'}</button>
+        {report.sample && <Button type="button" className="lime-button" onClick={onStart}>Use my résumé <Icon name="arrow" size={16} /></Button>}
+      </div>
     </div>
     <div className="checker-result-grid">
       <section className="checker-result">
@@ -347,57 +470,76 @@ function Report({ report, heading, onEdit }: { report: ReportData; heading: RefO
       </section>
       <section className="checker-result checker-coverage">
         <div className="checker-score-row">
-          {analysis.coverage !== null && <div className="checker-meter">
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              <circle cx="50" cy="50" r="45" />
-              <circle cx="50" cy="50" r="45" pathLength="100" strokeDasharray={analysis.coverage + ' 100'} />
-            </svg>
-            <span className="checker-score">{analysis.coverage}%</span>
-          </div>}
+          {analysis.coverage !== null && <Meter value={analysis.coverage} />}
           <div>
             <h3>Posting coverage</h3>
-            {analysis.coverage === null ? <p>{coverageMessage}</p> : <>
+            {analysis.coverage === null ? <p>{!hasPosting ? <a href="#checker-posting">{coverageMessage}</a> : coverageMessage}</p> : <>
               <p>{analysis.matched} of {analysis.requirements.length} recognized skills found</p>
               <p>{analysis.matchedWeight} of {analysis.totalWeight} weighted points{document.partial ? ' on extracted pages' : ''}</p>
+              {report.delta !== undefined && <strong className="checker-delta">{report.delta === 0 ? 'No change' :
+                (report.delta > 0 ? '+' : '') + report.delta + (Math.abs(report.delta) === 1 ? ' point' : ' points')} since last check</strong>}
             </>}
           </div>
         </div>
         {analysis.missingRequired.length > 0 && <>
-          <h4>Required skills missing from the text</h4>
-          <ul className="checker-missing">{analysis.missingRequired.map(requirement => <li key={requirement.skill}>{requirement.skill}</li>)}</ul>
+          <h4>Missing required skills</h4>
+          <ul className="checker-missing">{analysis.missingRequired.map(item => <li key={item.skill}>
+            <a href="#skill-evidence" onClick={() => { setFilter('Missing'); setSelected(item.skill); }}>{item.skill}</a>
+          </li>)}</ul>
         </>}
-        {analysis.coverage !== null && <p className="checker-note">This measures skill mentions. It can’t predict a hiring decision.</p>}
+        {analysis.coverage !== null && <p className="checker-note">Coverage measures skill mentions only.</p>}
       </section>
     </div>
-    {analysis.manual.length > 0 && <section className="checker-detail checker-review">
-      <h3><Icon name="alert" size={19} /> Review manually ({analysis.manual.length})</h3>
-      <p>These lines include qualifications or wording the score can’t fully assess.</p>
-      <ul className="checker-manual">{analysis.manual.map(clause => <li key={clause}>{clause}</li>)}</ul>
-    </section>}
-    {analysis.readable && analysis.requirements.length > 0 && <section className="checker-detail">
+    {analysis.readable && requirement && <section className="checker-detail" id="skill-evidence" tabIndex={-1}>
       <div className="checker-report-head">
-        <h3>Requirement evidence</h3>
+        <h3>Explore skills</h3>
         <div className="checker-filters" role="group" aria-label="Filter skills">
           {Object.entries({ All: analysis.requirements.length, Missing: missing, Matched: analysis.matched }).map(([name, count]) =>
-            <button key={name} type="button" aria-pressed={filter === name} disabled={!count} onClick={() => setFilter(name)}>{name} <span>{count}</span></button>)}
+            <button key={name} type="button" aria-pressed={filter === name} disabled={!count} onClick={() => {
+              setFilter(name);
+              setSelected('');
+            }}>{name} <span>{count}</span></button>)}
         </div>
       </div>
-      <p className="checker-advice">{missing ? 'For each gap, add a specific example only if you’ve used the skill.' : 'All recognized skills appear in the text. Check that your examples show how you used them.'}</p>
-      <ul className="checker-requirements">{visible.map(requirement => <li key={requirement.skill}>
-        <div className="checker-requirement-title">
-          <h4>{requirement.skill}</h4>
-          <span>{requirement.weight === 3 ? 'Required' : requirement.weight === 1 ? 'Preferred' : 'Stated qualification'} · {requirement.weight} {requirement.weight === 1 ? 'point' : 'points'}</span>
+      <div className="checker-requirements">
+        <div className="checker-skills" role="group" aria-label="Select a skill">
+          {visible.map(item => <h4 key={item.skill}>
+            <button type="button" aria-pressed={item === requirement} aria-controls="checker-evidence"
+              aria-describedby={'skill-state-' + analysis.requirements.indexOf(item)}
+              onClick={() => setSelected(item.skill)}>
+              <span data-found={Boolean(item.evidence.length)}><Icon name={item.evidence.length ? 'check' : 'minus'} size={15} /></span>
+              {item.skill}
+              <Icon name="chevron-right" size={16} />
+            </button>
+            <span className="sr-only" id={'skill-state-' + analysis.requirements.indexOf(item)}>{item.evidence.length ? 'Matched' : 'Missing'}</span>
+          </h4>)}
         </div>
-        <blockquote><small>Job posting</small>{highlight(requirement.excerpt, requirement.wording)}</blockquote>
-        <div>
-          {requirement.evidence.length ? requirement.evidence.map(evidence => <div className="checker-quote" key={evidence.line}>
-            <div><Badge appearance="tag" variant={evidence.wording === 'Exact wording' ? 'olive' : 'blue'}>{evidence.wording}</Badge>
-            {evidenceLink(evidence.line)}{evidence.endLine !== undefined && evidenceLink(evidence.endLine)}</div>
-            <p>{highlight(document.lines.slice(evidence.line, (evidence.endLine ?? evidence.line) + 1).map(line => line.text).join(' '), evidence.term)}</p>
-            {evidence.context && <span>{evidence.context}</span>}
-          </div>) : <div className="checker-gap"><Icon name="search" size={16} /> Missing from résumé</div>}
+        <div id="checker-evidence" aria-live="polite">
+          <div key={requirement.skill}>
+            <div className="checker-requirement-title">
+              <strong>{requirement.skill}</strong>
+              <span>{requirement.weight === 3 ? 'Required' : requirement.weight === 1 ? 'Preferred' : 'Stated qualification'} · {requirement.weight} {requirement.weight === 1 ? 'point' : 'points'}</span>
+            </div>
+            <blockquote><small>Job posting</small>{highlight(requirement.excerpt, requirement.wording)}</blockquote>
+            {requirement.evidence.length ? requirement.evidence.map(evidence => <div className="checker-quote" key={evidence.line}>
+              <div><Badge appearance="tag" variant={evidence.wording === 'Exact wording' ? 'olive' : 'blue'}>{evidence.wording}</Badge>
+              {evidenceLink(evidence.line)}{evidence.endLine !== undefined && evidenceLink(evidence.endLine)}</div>
+              <p>{highlight(document.lines.slice(evidence.line, (evidence.endLine ?? evidence.line) + 1).map(line => line.text).join(' '), evidence.term)}</p>
+              {evidence.context && <span>{evidence.context}</span>}
+            </div>) : <div className="checker-no-match">
+              <div className="checker-gap"><Icon name="search" size={16} /> Missing from résumé</div>
+              <p>If you’ve used {requirement.skill}, describe what you did and the result.</p>
+              <button type="button" className="checker-clear" onClick={onEdit}>
+                {document.format === 'text' ? 'Edit résumé' : 'Choose a revised file'} <Icon name="arrow-up" size={15} />
+              </button>
+            </div>}
+          </div>
         </div>
-      </li>)}</ul>
+      </div>
+    </section>}
+    {analysis.manual.length > 0 && <section className="checker-detail checker-review">
+      <h3><Icon name="alert" size={19} /> Review manually ({analysis.manual.length})</h3>
+      <ul className="checker-manual">{analysis.manual.map(clause => <li key={clause}>{clause}</li>)}</ul>
     </section>}
     <div id="checker-source" tabIndex={-1}>
       {desktop ? <div className="checker-source-grid">{extracted}{detected}</div> :

@@ -144,6 +144,59 @@ test('checker sample, evidence navigation, clearing and paste work on a narrow s
   expect(requests.filter(url => /^(?:https?|wss?):/.test(url))).toEqual([]);
 });
 
+test('interactive example runs the checker and carries its edits into the sample report', async ({ page, context }) => {
+  await page.goto(route);
+  const demo = page.getByRole('region', { name: 'Interactive example' });
+  const docker = demo.getByRole('button', { name: 'Docker' });
+  await expect(docker).toBeEnabled();
+  await context.setOffline(true);
+  await expect(demo).toContainText('64%');
+  await docker.click();
+  await expect(docker).toHaveAttribute('aria-pressed', 'true');
+  await expect(demo).toContainText('91%');
+  await demo.getByRole('button', { name: 'Kubernetes' }).click();
+  await expect(demo).toContainText('100%');
+  await docker.press('Space');
+  await expect(demo).toContainText('73%');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  await expect(page.locator('.checker-score')).toHaveText('73%');
+  await expect(page.getByLabel('Résumé text')).toHaveValue(/Kubernetes/);
+  await page.getByRole('button', { name: 'Use my résumé' }).click();
+  await expect(page.getByLabel('Résumé file')).toBeFocused();
+  await expect(page.getByLabel('Job description')).toHaveValue('');
+  await expect(demo).toContainText('64%');
+});
+
+test('selecting a skill reveals its source and rechecks compare only the same posting', async ({ page }) => {
+  await page.goto(route);
+  await page.getByRole('tab', { name: 'Paste text' }).click();
+  const resume = page.getByLabel('Résumé text');
+  const job = page.getByLabel('Job description');
+  await resume.fill('Skills: React');
+  await job.fill(posting);
+  await expect(page.getByText('2 skills recognized')).toBeVisible();
+  const preview = page.getByRole('region', { name: 'Check preview' });
+  await expect(preview).toContainText('75%');
+  await expect(preview.getByText('Docker')).toHaveAttribute('data-match', 'missing');
+  const check = page.getByRole('button', { name: 'Check résumé' });
+  await check.click();
+  await page.getByRole('button', { name: 'Docker', exact: true }).click();
+  await expect(page.getByText('Missing from résumé')).toBeVisible();
+  await page.getByRole('button', { name: 'React', exact: true }).click();
+  await expect(page.getByText('Missing from résumé')).toHaveCount(0);
+  await expect(page.locator('.checker-quote mark')).toHaveText('React');
+  await resume.fill('Skills: React, Docker');
+  await expect(preview).toContainText('100%');
+  await expect(preview.getByText('Docker')).toHaveAttribute('data-match', 'matched');
+  await check.click();
+  await expect(page.getByText('+25 points since last check')).toBeVisible();
+  await job.fill('Required: React, Java');
+  await expect(preview).toContainText('50%');
+  await check.click();
+  await expect(page.getByText(/since last check/)).toHaveCount(0);
+  await expect(page.locator('.checker-score')).toHaveText('50%');
+});
+
 test('checker reads a mixed PDF offline and keeps coverage independent from file readiness', async ({ page, context }) => {
   await page.goto(route);
   await page.getByLabel('Job description').fill(posting);
