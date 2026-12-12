@@ -3,6 +3,7 @@ import { maxResumeCharacters, ReaderError, type ResumeDocument, type ResumeLine 
 
 const standard = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const strict = 'http://purl.oclc.org/ooxml/wordprocessingml/main';
+const compatibility = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 const packageRels = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const relIds = [
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
@@ -28,9 +29,16 @@ function parseXml(bytes: Uint8Array, expectedRoot: string, allowedNamespaces: st
   return root;
 }
 
-function textLines(root: Element, region?: ResumeLine['region']) {
-  const lines: ResumeLine[] = [];
+function appendText(root: Element, resume: ResumeDocument, region?: ResumeLine['region']) {
+  const { lines, findings } = resume;
   const ns = root.namespaceURI;
+  // Word stores modern drawings and their legacy fallback side by side.
+  // Keep just the first representation with extractable Word text.
+  for (const alternate of Array.from(root.getElementsByTagNameNS(compatibility, 'AlternateContent')).reverse()) {
+    const branches = [...alternate.children];
+    const selected = branches.find(branch => branch.getElementsByTagNameNS(ns, 't').length);
+    for (const branch of branches) if (branch !== selected) branch.remove();
+  }
   // Skip entire revision subtrees, including paragraphs within moved content.
   for (const tag of ['del', 'moveFrom']) {
     for (const node of Array.from(root.getElementsByTagNameNS(ns, tag))) node.remove();
@@ -41,33 +49,57 @@ function textLines(root: Element, region?: ResumeLine['region']) {
   }
   const paragraphs = root.getElementsByTagNameNS(ns, 'p');
   let characters = 0;
+  const firstCells = new Map<Element, Element>();
   for (const p of paragraphs) {
+    const firstLine = lines.length;
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_ELEMENT, node => {
       const element = node as Element;
       if (element.namespaceURI !== ns) return NodeFilter.FILTER_SKIP;
       if (['p', 'del', 'moveFrom'].includes(element.localName)) return NodeFilter.FILTER_REJECT;
-      return ['t', 'tab', 'br', 'cr'].includes(element.localName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      return ['t', 'tab', 'br', 'cr', 'noBreakHyphen'].includes(element.localName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
     });
     // List formatting is separate from Word's run text.
     const listItem = [...p.children].some(child => child.localName === 'pPr' && child.getElementsByTagNameNS(ns, 'numPr').length);
     let line = listItem ? '• ' : '';
+    let startsBlock = true;
     const flush = () => {
       const text = line.trim();
       if (text && text !== '•') {
         characters += text.length + 1;
         if (characters > maxResumeCharacters) throw tooLarge();
-        lines.push({ text, region });
+        lines.push({ text, region, startsBlock });
+        startsBlock = false;
       }
       line = '';
     };
     for (let node = walker.nextNode() as Element; node; node = walker.nextNode() as Element) {
       if (node.localName === 't') line += node.textContent;
       else if (node.localName === 'tab') line += '  ';
-      else flush();
+      else if (node.localName === 'noBreakHyphen') line += '-';
+      else {
+        flush();
+        const type = node.getAttributeNS(ns, 'type');
+        if (type === 'page' || type === 'column') startsBlock = true;
+      }
     }
     flush();
+    if (lines.length === firstLine) continue;
+    if (p.closest('*|txbxContent') && !findings.some(item => item.code === 'word-box')) {
+      findings.push({
+        code: 'word-box', label: 'Text in a Word text box', line: firstLine,
+        detail: 'Check where this text appears in the extracted lines. Move it into the main document if it reads out of order.',
+      });
+    }
+    const cell = p.closest('*|tc');
+    const row = cell?.closest('*|tr');
+    if (cell && row && !findings.some(item => item.code === 'word-table')) {
+      if (!firstCells.has(row)) firstCells.set(row, cell);
+      else if (firstCells.get(row) !== cell) findings.push({
+        code: 'word-table', label: 'Text in adjacent table cells', line: firstLine,
+        detail: 'Word tables are read one row at a time. Check that dates, titles and descriptions stay together.',
+      });
+    }
   }
-  return lines;
 }
 
 function linkedParts(body: Element, relationships: Element) {
@@ -132,16 +164,17 @@ export async function readFile(file: File, signal: AbortSignal): Promise<ResumeD
     const word = await xml(main, 'document', [standard, strict]);
     const body = [...word.children].find(node => node.namespaceURI === word.namespaceURI && node.localName === 'body');
     if (!body) throw invalidWord();
-    const lines = textLines(body);
+    const resume: ResumeDocument = { format: 'docx', lines: [], findings: [] };
+    appendText(body, resume);
     if (files.has(relations)) {
       const relationships = await xml(relations, 'Relationships', [packageRels]);
       for (const [path, region] of linkedParts(body, relationships)) {
         const part = await xml(path, region === 'header' ? 'hdr' : 'ftr', [standard, strict]);
-        lines.push(...textLines(part, region));
+        appendText(part, resume, region);
       }
     }
-    if (lines.reduce((sum, line) => sum + line.text.length + 1, 0) > maxResumeCharacters) throw tooLarge();
-    return { format: 'docx', lines, findings: [] };
+    if (resume.lines.reduce((sum, line) => sum + line.text.length + 1, 0) > maxResumeCharacters) throw tooLarge();
+    return resume;
   } catch (error) {
     if (error instanceof Error && [ERR_ENCRYPTED, ERR_ENCRYPTED_CENTRAL_DIRECTORY].includes(error.message)) {
       throw new ReaderError('This Word file is password protected. Use an unlocked copy or paste the text.');

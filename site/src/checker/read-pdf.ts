@@ -12,7 +12,16 @@ function pageLines(items: TextContent['items'], page: number, point: (x: number,
   let text = '';
   let boxes: Box[] = [];
   function flush() {
-    if (text.trim()) lines.push({ text: text.trim(), boxes, page });
+    if (text.trim()) {
+      const previous = lines.at(-1)?.boxes?.[0];
+      const first = boxes[0];
+      // A soft wrap advances one line with roughly the same left margin.
+      // A jump between columns must never create a multi-word match.
+      const height = Math.max(first.height, previous?.height ?? 0);
+      const startsBlock = !previous || first.y <= previous.y || first.y - previous.y > 2 * height ||
+        Math.abs(first.x - previous.x) > 4 * height;
+      lines.push({ text: text.trim(), boxes, page, startsBlock });
+    }
     text = '';
     boxes = [];
   }
@@ -37,21 +46,33 @@ function pageLines(items: TextContent['items'], page: number, point: (x: number,
 }
 
 function interleavedColumns(lines: ResumeLine[], width: number) {
+  // Right-aligned employment dates can resemble a second text column.
+  const dateLabel = /^(?:[a-z]{3,9}\.?\s+)?(?:19|20)\d{2}(?:\s*(?:[-–—]|to)\s*(?:[a-z]{3,9}\.?\s+)?(?:(?:19|20)\d{2}|present|current|now))?$/i;
   const segments = lines.flatMap((line, index) => {
     const box = line.boxes?.[0];
     const last = line.boxes?.at(-1);
-    if (!box || !last || line.text.trim().split(/\s+/).length < 3) return [];
+    if (!box || !last || !hasReadableText(line.text) || dateLabel.test(line.text)) return [];
     const end = last.x + last.width;
     if (box.x < width * 0.38 && end < width * 0.62) return [{ side: 'left', y: box.y, index }];
     if (box.x > width * 0.41 && box.x < width * 0.78) return [{ side: 'right', y: box.y, index }];
     return [];
   });
-  const left = segments.filter(segment => segment.side === 'left');
-  const right = segments.filter(segment => segment.side === 'right');
-  if (left.length < 3 || right.length < 3) return undefined;
-  const paired = left.filter(segment => right.some(other => Math.abs(segment.y - other.y) <= 12));
   const switches = segments.filter((segment, index) => index > 0 && segments[index - 1].side !== segment.side);
-  return paired.length >= 3 && switches.length >= 4 ? switches[0].index : undefined;
+  if (switches.length < 4) return undefined;
+  // Require three distinct pairs, even on pages with closely spaced rows.
+  const left = segments.filter(segment => segment.side === 'left').sort((a, b) => a.y - b.y);
+  const right = segments.filter(segment => segment.side === 'right').sort((a, b) => a.y - b.y);
+  let paired = 0;
+  let index = 0;
+  for (const segment of left) {
+    while (index < right.length && right[index].y < segment.y - 12) index++;
+    if (index >= right.length) break;
+    if (right[index].y > segment.y + 12) continue;
+    index++;
+    paired++;
+    if (paired === 3) return switches[0].index;
+  }
+  return undefined;
 }
 
 async function textItems(page: PDFPageProxy, remaining: number, signal: AbortSignal) {

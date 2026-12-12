@@ -197,7 +197,21 @@
 .checker-quote > div { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .checker-gap { color: var(--amber-ink); font-weight: 600; font-size: .94rem; }
 .checker-quote p { margin: 5px 0 2px; }
-.checker-manual li { margin: 5px 0; }
+.checker-note a { text-decoration: underline; text-underline-offset: 3px; color: var(--lime); }
+.checker-excluded { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px; font-size: .92rem; }
+.checker-excluded button { color: var(--lime); cursor: pointer; padding-block: 9px; text-decoration: underline; text-underline-offset: 3px; }
+#checker-evidence > div > .checker-clear { margin-top: 12px; color: var(--muted-ink); }
+.checker-examples { line-height: 1.55; }
+.checker-examples details { margin-top: 12px; border-block: 1px solid var(--rule); }
+.checker-examples summary { cursor: pointer; padding-block: 12px; color: var(--v-brand); font-weight: 600; }
+.checker-examples ul { max-height: 340px; overflow: auto; }
+.checker-examples li { margin-bottom: 14px; }
+.checker-examples small { color: var(--muted-ink); }
+.checker-mentions, .checker-manual li > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 10px; }
+.checker-mentions a { padding: 3px 9px; background: var(--paper-deep); color: var(--v-brand); border-radius: 6px; text-decoration: underline; text-underline-offset: 3px; }
+.checker-advice { padding: 12px 15px; border-radius: 9px; background: var(--paper-deep); }
+.checker-manual li { margin: 10px 0; }
+.checker-manual li > div { font-size: .9rem; margin-top: 4px; }
 .checker-next { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 15px; padding: 18px 20px; margin-top: 24px; border-radius: 12px; background: var(--paper-deep); }
 .checker-next h3 { margin-bottom: 3px; }
 .checker-next p { margin: 0; }

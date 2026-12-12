@@ -214,3 +214,59 @@ test('a separate unmarked skill line cannot change the meaning of a recognized s
   const result = compare('Skills\nGo\nSQL\nReact\nTo deliver results', 'Required: Golang, SQL, React');
   assert.equal(result.coverage, 100);
 });
+
+test('a matched title and specific work distinguish a demonstrated skill from keyword repetition', () => {
+  const posting = 'Data Analyst\nRequired qualifications\nSQL, Python, Power BI\nExperience with SQL and Python.\nAWS or Azure\nPreferred: Tableau';
+  const base = 'Sam Lee\nSkills\nSQL, Python, Power BI, AWS';
+  const list = compare(base + '\nSQL Python SQL Python', posting);
+  const report = compare(base + '\nExperience\nData Analyst | 2021–2024\n• Built Power BI dashboards using SQL and Python, reducing review time by 35%.\n• Deployed data pipelines on AWS.', posting);
+  assert.equal(list.coverage, 90);
+  assert.equal(report.coverage, list.coverage);
+  assert.equal(list.supported, 0);
+  assert.equal(report.supported, 3);
+  assert.deepEqual(report.title, { title: 'Data Analyst', line: 4 });
+  assert.equal(list.title.line, undefined);
+  assert.equal(list.requirements.find(item => item.skill === 'SQL').resumeCount, 3);
+  assert.equal(report.requirements.find(item => item.skill === 'SQL').postingCount, 2);
+  assert.equal(report.examples[0].metric, '35%');
+  assert.deepEqual(report.review[0].related, [['AWS', 6]]);
+});
+
+test('dates, versions, skills lists and unrelated metrics do not supply measured examples', () => {
+  const report = compare('Experience\nDeveloper | 2019–2022\n• Python, SQL\n• Built services using Python 3.11\n• Trained 20 employees within 3 months.\nEducation\nBSc', 'Required: SQL, Python');
+  assert.deepEqual(report.mentionOnly.map(item => item.skill), ['SQL']);
+  assert.equal(report.examples.length, 2);
+  assert.equal(report.examples[0].metric, undefined);
+  assert.equal(report.examples[1].metric, '20 employees');
+  assert.equal(report.examples[1].timeframe, 'within 3 months');
+  assert.deepEqual([...report.examples[1].skills], []);
+});
+
+test('review links connect named qualifications and duration to their own sources', () => {
+  const report = compare('Education\nBSc Computer Science\nCertifications\nPMP\nExperience\nEngineer | 2019–2022\nBuilt SQL reports in CustomSuite.\nSkills\nNo experience with Redis',
+    'Minimum qualifications\n3 or more years of experience with SQL\nBachelor’s degree\nPMP certification\nCustomSuite and Redis');
+  assert.equal(report.coverage, 100);
+  assert.deepEqual(report.review.map(item => item.related), [
+    [['SQL', 6], ['Role dates', 5]], [['Bachelor’s', 1]], [['PMP', 3]], [['CustomSuite', 6]],
+  ]);
+});
+
+test('unscored alternatives still show evidence when there are no scorable skills', () => {
+  const result = compare('Projects\n• Deployed an app to Amazon Web Services.\nSkills\nNo Azure', 'Required: AWS or Azure');
+  assert.equal(result.coverage, null);
+  assert.deepEqual(result.review[0].related, [['AWS', 1]]);
+});
+
+test('an exact mention and a quantified alias keep both source lines', () => {
+  const result = compare('Skills\nPostgreSQL\nExperience\n• Used Postgres for reports.\n• Optimized Postgres queries by 60%.', 'Required: PostgreSQL');
+  assert.deepEqual(result.requirements[0].evidence.map(item => item.line), [1, 4]);
+  assert.equal(result.supported, 1);
+  assert.equal(result.totalWeight, 3);
+});
+
+test('explicit responsibilities work without a heading and survive inline priorities', () => {
+  const result = compare('Skills\nETL, BigQuery, Kafka', 'Build data pipelines with Google BigQuery and Apache Kafka.\nRequired: ETL');
+  assert.equal(result.matched, 3);
+  assert.equal(result.totalWeight, 9);
+  assert.deepEqual(result.requirements.filter(item => !item.evidence.length).map(item => item.skill), ['Data pipelines']);
+});

@@ -32,9 +32,9 @@ function highlight(text: string, term: string) {
   return <>{text.slice(0, start)}<mark>{term}</mark>{text.slice(start + term.length)}</>;
 }
 
-function makeReport(document: ResumeDocument, posting: string): ReportData {
+function makeReport(document: ResumeDocument, posting: string, ignored: string[] = []): ReportData {
   if (document.lines.length > maxLines) throw new ReaderError('This résumé contains too many lines. Choose a shorter copy.');
-  return { document, analysis: analyzeResume(document, posting), hasPosting: Boolean(posting.trim()) };
+  return { document, analysis: analyzeResume(document, posting, ignored), hasPosting: Boolean(posting.trim()) };
 }
 
 function Meter({ value, demo = false }: { value: number; demo?: boolean }) {
@@ -81,8 +81,8 @@ function Sample({ active, onTry }: { active: boolean; onTry: (resume: string) =>
   </section>;
 }
 
-function DraftPreview({ posting, resume, ready, report }: {
-  posting: string; resume: string; ready: boolean; report?: ReportData;
+function DraftPreview({ posting, resume, ready, report, ignored }: {
+  posting: string; resume: string; ready: boolean; report?: ReportData; ignored: string[];
 }) {
   const job = useDeferredValue(posting);
   const text = useDeferredValue(resume);
@@ -90,8 +90,8 @@ function DraftPreview({ posting, resume, ready, report }: {
     if (report) return report.analysis;
     if (!job.trim() || job.length > maxPostingCharacters || text.length > maxResumeCharacters) return;
     const document = plainTextDocument(text);
-    if (document.lines.length <= maxLines) return analyzeResume(document, job);
-  }, [job, text, report]);
+    if (document.lines.length <= maxLines) return analyzeResume(document, job, ignored);
+  }, [job, text, report, ignored]);
   const score = preview?.coverage ?? null;
   const skills = preview?.requirements ?? [];
   return <section className="checker-draft" aria-label="Check preview" data-scored={score !== null}>
@@ -102,7 +102,7 @@ function DraftPreview({ posting, resume, ready, report }: {
           ready ? 'Résumé ready' : 'Add your résumé'}</strong>
         <p>{score !== null && <span className="sr-only">{score}% · </span>}
           <span>{skills.length ? skills.length + (skills.length === 1 ? ' skill recognized' : ' skills recognized') :
-            job.trim() ? 'No preview available' : 'Add a posting to compare skills'}</span>
+            ignored.length ? 'All recognized skills excluded' : job.trim() ? 'No preview available' : 'Add a posting to compare skills'}</span>
         </p>
       </div>
     </div>
@@ -124,6 +124,7 @@ export function AtsResumeCheckerPage() {
   const [file, setFile] = useState<File>();
   const [resume, setResume] = useState('');
   const [posting, setPosting] = useState('');
+  const [ignored, setIgnored] = useState<string[]>([]);
   const [reader, setReader] = useState<Reader>();
   const [report, setReport] = useState<ReportData>();
   const [error, setError] = useState('');
@@ -146,7 +147,7 @@ export function AtsResumeCheckerPage() {
       reportHeading.current?.focus({ preventScroll: true });
       reportHeading.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
-  }, [report]);
+  }, [report?.document]);
 
   function invalidateReport() {
     pending.current?.abort();
@@ -154,6 +155,20 @@ export function AtsResumeCheckerPage() {
     setError('');
     setScanning(false);
     setReport(undefined);
+  }
+
+  function changePosting(value: string) {
+    setIgnored([]);
+    previousScore.current = null;
+    setPosting(value);
+  }
+
+  function adjustSkills(skills: string[]) {
+    if (!report) return;
+    const next = makeReport(report.document, posting, skills);
+    setIgnored(skills);
+    previousScore.current = next.analysis.coverage;
+    setReport({ ...next, sample: report.sample });
   }
 
   function replaceSource() {
@@ -215,7 +230,7 @@ export function AtsResumeCheckerPage() {
     try {
       const result = mode === 'file' && file && reader ? await reader(file, controller.signal) : plainTextDocument(resume);
       if (pending.current === controller) {
-        const next = makeReport(result, posting);
+        const next = makeReport(result, posting, ignored);
         const score = next.analysis.coverage;
         if (score !== null && previousScore.current !== null) next.delta = score - previousScore.current;
         previousScore.current = score;
@@ -238,7 +253,7 @@ export function AtsResumeCheckerPage() {
     replaceSource();
     setMode('text');
     setResume(text);
-    setPosting(samplePosting);
+    changePosting(samplePosting);
     const sample = makeReport(plainTextDocument(text), samplePosting);
     previousScore.current = sample.analysis.coverage;
     setReport({ ...sample, sample: true });
@@ -246,7 +261,7 @@ export function AtsResumeCheckerPage() {
 
   function startOwnResume() {
     replaceSource();
-    setPosting('');
+    changePosting('');
     setMode('file');
     requestAnimationFrame(() => {
       picker.current?.focus({ preventScroll: true });
@@ -331,7 +346,7 @@ export function AtsResumeCheckerPage() {
               {wordCount > 0 && <span className="checker-count">{wordCount.toLocaleString('en')} {wordCount === 1 ? 'word' : 'words'}</span>}
             </div>
             <textarea id="checker-posting" value={posting} spellCheck={false} autoCorrect="off" aria-invalid={posting.length > maxPostingCharacters}
-              placeholder="Paste a job posting to compare skills…" onChange={event => { invalidateReport(); previousScore.current = null; setPosting(event.currentTarget.value); }} />
+              placeholder="Paste a job posting to compare skills…" onChange={event => { invalidateReport(); changePosting(event.currentTarget.value); }} />
           </div>
         </div>
         <p className="checker-status" role="status">{scanning ? 'Reading your résumé in this tab…' : mode === 'file' ? readyMessage : ''}</p>
@@ -343,17 +358,17 @@ export function AtsResumeCheckerPage() {
               <Icon name="upload" size={19} /> Select résumé
             </Button> :
             <Button type="submit" size="lg" className="lime-button" disabled={!canCheck || tooLong}>{scanning ? 'Checking…' : 'Check résumé'} <Icon name="arrow" size={18} /></Button>}
-          {hasDraft && <button type="button" className="checker-clear" onClick={() => { replaceSource(); setPosting(''); input()?.focus(); }}>Clear</button>}
+          {hasDraft && <button type="button" className="checker-clear" onClick={() => { replaceSource(); changePosting(''); input()?.focus(); }}>Clear</button>}
         </div>
         <p className="checker-privacy"><Icon name="lock" size={15} /> Stays in this tab. No uploads or sign-up.</p>
         <noscript><p className="checker-help">Enable JavaScript to run the checker in your browser.</p></noscript>
       </form>
       <div className="checker-preview">
-        {hasDraft ? <DraftPreview posting={posting} resume={mode === 'text' ? resume : ''} ready={canCheck && !tooLong && !error} report={report} /> :
+        {hasDraft ? <DraftPreview ignored={ignored} posting={posting} resume={mode === 'text' ? resume : ''} ready={canCheck && !tooLong && !error} report={report} /> :
           <Sample active={active} onTry={showSample} />}
       </div>
     </section>
-    {report && <Report report={report} heading={reportHeading} onStart={startOwnResume} onEdit={() => {
+    {report && <Report onAdjust={adjustSkills} report={report} heading={reportHeading} onStart={startOwnResume} onEdit={() => {
       input()?.focus({ preventScroll: true });
       input()?.scrollIntoView({ block: 'center', behavior: 'instant' });
     }} />}
@@ -371,6 +386,7 @@ export function AtsResumeCheckerPage() {
         <details>
           <summary><h3>Understand the coverage percentage</h3></summary>
           <p>Each recognized skill counts once. Required skills earn 3 points, other qualifications earn 2, and preferred skills earn 1. Coverage is the share of available points found in your résumé.</p>
+          <p>Repeated mentions add no extra points. Exclude an irrelevant skill to recalculate coverage for this posting. You can restore it in the coverage panel. Kareer looks for action-led examples under Experience and Projects, then flags measures such as percentages, amounts and counts. Check the linked lines for context. Title wording, examples and clauses marked for review are separate from coverage.</p>
         </details>
         <details>
           <summary><h3>Sources and licenses</h3></summary>
@@ -381,7 +397,8 @@ export function AtsResumeCheckerPage() {
   </>;
 }
 
-function Report({ report, heading, onEdit, onStart }: {
+function Report({ report, heading, onEdit, onStart, onAdjust }: {
+  onAdjust: (skills: string[]) => void;
   report: ReportData; heading: RefObject<HTMLHeadingElement | null>; onEdit: () => void; onStart: () => void;
 }) {
   const { document, analysis, hasPosting } = report;
@@ -390,6 +407,9 @@ function Report({ report, heading, onEdit, onStart }: {
   const [selected, setSelected] = useState('');
   const requirement = visible.find(item => item.skill === selected) ?? visible.find(item => item.evidence.length) ?? visible[0];
   const missing = analysis.requirements.length - analysis.matched;
+  const measured = analysis.examples.filter(example => example.metric).length;
+  const weak = analysis.examples.find(example => !example.metric && example.skills.size) ??
+    analysis.examples.find(example => !example.metric);
   const [desktop, setDesktop] = useState(() => window.matchMedia(reportColumns).matches);
   const [tab, setTab] = useState('lines');
   const [target, setTarget] = useState<{ line: number }>();
@@ -437,7 +457,8 @@ function Report({ report, heading, onEdit, onStart }: {
     </section>)}
   </div>;
   const coverageMessage = !hasPosting ? 'Add a job description to check coverage.' :
-    !analysis.readable ? 'Coverage needs readable résumé text.' : 'Kareer found no scorable skills in this posting.';
+    !analysis.readable ? 'Coverage needs readable résumé text.' :
+    analysis.ignored.length ? 'All recognized skills excluded.' : 'Kareer found no scorable skills in this posting.';
   return <section className="wrap checker-report" aria-labelledby="checker-report-title">
     <div className="checker-report-head">
       <h2 id="checker-report-title" ref={heading} tabIndex={-1}>Your résumé report</h2>
@@ -481,15 +502,45 @@ function Report({ report, heading, onEdit, onStart }: {
             </>}
           </div>
         </div>
+        {analysis.ignored.length > 0 && <div className="checker-excluded">
+          Excluded from coverage
+          {analysis.ignored.map(skill => <button type="button" key={skill} onClick={() => {
+            setFilter('All');
+            setSelected(skill);
+            onAdjust(analysis.ignored.filter(name => name !== skill));
+          }}>Restore {skill}</button>)}
+        </div>}
         {analysis.missingRequired.length > 0 && <>
           <h4>Missing required skills</h4>
           <ul className="checker-missing">{analysis.missingRequired.map(item => <li key={item.skill}>
             <a href="#skill-evidence" onClick={() => { setFilter('Missing'); setSelected(item.skill); }}>{item.skill}</a>
           </li>)}</ul>
         </>}
-        {analysis.coverage !== null && <p className="checker-note">Coverage measures skill mentions only.</p>}
+        {analysis.coverage !== null && <p className="checker-note">Coverage measures skill mentions only.{analysis.manual.length > 0 && <> <a href="#checker-review">Review {analysis.manual.length} unscored {analysis.manual.length === 1 ? 'clause' : 'clauses'}</a></>}</p>}
       </section>
     </div>
+    {analysis.readable && <section className="checker-detail checker-examples" aria-labelledby="checker-examples-title">
+      <h3 id="checker-examples-title">Work and project evidence</h3>
+      {analysis.title && <p>Target title <strong>{analysis.title.title}</strong> · {analysis.title.line === undefined
+        ? 'No matching title found. If accurate, use this wording in your summary.'
+        : <>Wording found on {evidenceLink(analysis.title.line)}</>}</p>}
+      {analysis.matched > 0 && <p><strong>{analysis.supported} of {analysis.matched}</strong> matched skills appear in work or project examples.</p>}
+      {analysis.mentionOnly.length > 0 && <p className="checker-mentions">Show how you used {analysis.mentionOnly.map(item =>
+        <a key={item.skill} href="#skill-evidence" onClick={() => { setFilter('Matched'); setSelected(item.skill); }}>{item.skill}</a>)}</p>}
+      {analysis.examples.length ? <>
+        <p>Examples with a measurable result or scope · {measured} of {analysis.examples.length}.
+          {weak && <> {evidenceLink(weak.line)} could include {weak.timeframe ? 'the volume of work or the change you achieved' : 'a count, time saved or a before-and-after figure'} if you have one.</>}</p>
+        <details>
+          <summary>Review {analysis.examples.length === 1 ? 'the example' : 'examples'} by role or project</summary>
+          <ul>{analysis.examples.map((example, index) => <li key={example.line}>
+            {example.roleLine !== undefined && example.roleLine !== analysis.examples[index - 1]?.roleLine &&
+              <strong>{document.lines[example.roleLine].text}</strong>}
+            <div>{evidenceLink(example.line)} {document.lines.slice(example.line, example.endLine + 1).map(line => line.text).join(' ')}</div>
+            <small>{[...example.skills, example.metric, example.timeframe].filter(Boolean).join(' · ') || 'No matched skill or measure detected'}</small>
+          </li>)}</ul>
+        </details>
+      </> : <p>Kareer found no action-led examples under Experience or Projects. Start with what you did, name the tools you used and describe the outcome.</p>}
+    </section>}
     {analysis.readable && requirement && <section className="checker-detail" id="skill-evidence" tabIndex={-1}>
       <div className="checker-report-head">
         <h3>Explore skills</h3>
@@ -520,12 +571,13 @@ function Report({ report, heading, onEdit, onStart }: {
               <strong>{requirement.skill}</strong>
               <span>{requirement.weight === 3 ? 'Required' : requirement.weight === 1 ? 'Preferred' : 'Stated qualification'} · {requirement.weight} {requirement.weight === 1 ? 'point' : 'points'}</span>
             </div>
-            <blockquote><small>Job posting</small>{highlight(requirement.excerpt, requirement.wording)}</blockquote>
+            <blockquote><small>{requirement.postingCount} {requirement.postingCount === 1 ? 'mention' : 'mentions'} in the posting · {requirement.resumeCount} in your résumé</small>{highlight(requirement.excerpt, requirement.wording)}</blockquote>
             {requirement.evidence.length ? requirement.evidence.map(evidence => <div className="checker-quote" key={evidence.line}>
               <div><Badge appearance="tag" variant={evidence.wording === 'Exact wording' ? 'olive' : 'blue'}>{evidence.wording}</Badge>
               {evidenceLink(evidence.line)}{evidence.endLine !== undefined && evidenceLink(evidence.endLine)}</div>
               <p>{highlight(document.lines.slice(evidence.line, (evidence.endLine ?? evidence.line) + 1).map(line => line.text).join(' '), evidence.term)}</p>
               {evidence.context && <span>{evidence.context}</span>}
+              {evidence.example?.metric && <span> · Measured scope or result ({evidence.example.metric})</span>}
             </div>) : <div className="checker-no-match">
               <div className="checker-gap"><Icon name="search" size={16} /> Missing from résumé</div>
               <p>If you’ve used {requirement.skill}, describe what you did and the result.</p>
@@ -533,13 +585,24 @@ function Report({ report, heading, onEdit, onStart }: {
                 {document.format === 'text' ? 'Edit résumé' : 'Choose a revised file'} <Icon name="arrow-up" size={15} />
               </button>
             </div>}
+            {analysis.mentionOnly.includes(requirement) && <p className="checker-advice">Add a work or project example showing what you did with {requirement.skill} and what changed.</p>}
+            <button type="button" className="checker-clear" onClick={() => {
+              setFilter('All');
+              setSelected('');
+              onAdjust([...analysis.ignored, requirement.skill]);
+            }}>Exclude {requirement.skill} from coverage</button>
           </div>
         </div>
       </div>
     </section>}
-    {analysis.manual.length > 0 && <section className="checker-detail checker-review">
+    {analysis.manual.length > 0 && <section id="checker-review" className="checker-detail checker-review">
       <h3><Icon name="alert" size={19} /> Review manually ({analysis.manual.length})</h3>
-      <ul className="checker-manual">{analysis.manual.map(clause => <li key={clause}>{clause}</li>)}</ul>
+      <ul className="checker-manual">{analysis.review.map(({ clause, related, hint }) => <li key={clause}>
+        <span>{clause}</span>
+        {related.length > 0 && <div>Related text {related.map(([label, line]) =>
+          <span key={label}>{label} {evidenceLink(line)}</span>)}</div>}
+        {hint && <p>{hint}</p>}
+      </li>)}</ul>
     </section>}
     <div id="checker-source" tabIndex={-1}>
       {desktop ? <div className="checker-source-grid">{extracted}{detected}</div> :

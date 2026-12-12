@@ -28,7 +28,20 @@ function pdfFixture(kind) {
   };
   pdf.addPage();
   if (kind === 'image') pdf.image(pixel, 60, 80, { width: 200 });
-  else if (kind === 'column' || kind === 'ordered-columns') {
+  else if (kind === 'short-columns') {
+    pdf.fontSize(11).text('Skills', 42, 40);
+    for (const [index, [left, right]] of [['React', 'Native speaker'], ['Python', 'French'], ['SQL', 'Spanish']].entries()) {
+      pdf.text(left, 42, 100 + index * 16);
+      pdf.text(right, 305, 100 + index * 16);
+    }
+  } else if (kind === 'dates') {
+    pdf.fontSize(11).text('Experience', 42, 40);
+    for (const [index, dates] of ['Jan 2023 – Present', '2020 - 2022', 'May 2018 to May 2019'].entries()) {
+      pdf.text('Financial analyst', 42, 100 + index * 20);
+      pdf.text(dates, 380, 100 + index * 20);
+    }
+    pdf.text('Financial', 42, 180).text('reporting');
+  } else if (kind === 'column' || kind === 'ordered-columns') {
     pdf.fontSize(11).text('Taylor Grant', 42, 40).text('Experience');
     const left = ['Built services with React', 'Worked with a design team', 'Added accessible form controls'];
     const right = ['Managed local release notes', 'Maintained weekly checklists', 'Created a component library'];
@@ -271,6 +284,42 @@ test('checker excludes hidden and deleted Word text from evidence', async ({ pag
   await expect(page.getByLabel('Extracted résumé lines')).not.toContainText('Docker');
 });
 
+test('checker reads Word text boxes once and keeps table cells separate from soft wraps', async ({ page }) => {
+  await page.goto(route);
+  await page.getByLabel('Job description').fill('Required: React Native, Financial reporting, Docker');
+  await selectFile(page, await docxFixture({ extra: `
+    <w:p><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+      <mc:Choice Requires="w"><w:drawing><w:txbxContent><w:p><w:r><w:t>Built dashboards</w:t></w:r></w:p></w:txbxContent></w:drawing></mc:Choice>
+      <mc:Fallback><w:pict><w:txbxContent><w:p><w:r><w:t>Built dashboards with Docker</w:t></w:r></w:p></w:txbxContent></w:pict></mc:Fallback>
+    </mc:AlternateContent></w:r></w:p>
+    <w:tbl><w:tr>
+      <w:tc><w:p><w:r><w:t>React</w:t></w:r></w:p></w:tc>
+      <w:tc><w:p><w:r><w:t>Native speaker</w:t></w:r></w:p></w:tc>
+    </w:tr></w:tbl>
+    <w:p><w:r><w:t>Financial</w:t><w:br/><w:t>reporting</w:t></w:r></w:p>` }));
+  await page.getByRole('button', { name: 'Check résumé' }).click();
+  await expect(page.getByText('Text in a Word text box')).toBeVisible();
+  await expect(page.getByText('Text in adjacent table cells')).toBeVisible();
+  const lines = page.getByLabel('Extracted résumé lines');
+  await expect(lines.getByText(/Built dashboards/)).toHaveCount(1);
+  await expect(lines).not.toContainText('Docker');
+  await expect(page.locator('.checker-score')).toHaveText('33%');
+});
+
+test('checker flags short interleaved PDF columns and avoids matches across the gutter', async ({ page }) => {
+  await page.goto(route);
+  await page.getByLabel('Job description').fill('Required: React Native, Python');
+  await selectFile(page, await pdfFixture('short-columns'));
+  await page.getByRole('button', { name: 'Check résumé' }).click();
+  await expect(page.getByText('Possible reading-order issue')).toBeVisible();
+  await expect(page.locator('.checker-score')).toHaveText('50%');
+  await page.getByLabel('Job description').fill('Required: Financial reporting');
+  await selectFile(page, await pdfFixture('dates'));
+  await page.getByRole('button', { name: 'Check résumé' }).click();
+  await expect(page.locator('.checker-score')).toHaveText('100%');
+  await expect(page.getByText('Possible reading-order issue')).toHaveCount(0);
+});
+
 test('checker preserves drafts across input switches, filters gaps and supports a second check', async ({ page }) => {
   await page.goto(route);
   await selectFile(page, await pdfFixture('mixed'));
@@ -390,4 +439,39 @@ test('checker distinguishes interleaved columns from readable column order and d
   await selectFile(page, { name: 'bad.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a PDF') });
   await check.click();
   await expect(page.getByRole('alert')).toContainText('does not look like a PDF');
+});
+
+test('posting exclusions recalculate the preview and report and reset with the posting', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(route);
+  await page.getByRole('tab', { name: 'Paste text' }).click();
+  const resume = page.getByLabel('Résumé text');
+  const job = page.getByLabel('Job description');
+  await resume.fill('Sam Lee\nSkills\nSQL, Python\nExperience\nData Analyst | 2021–2024\n• Built SQL dashboards for 40 users.');
+  await job.fill('Data Analyst\nRequired: Python, SQL, Docker\n3 years of SQL experience');
+  await page.getByRole('button', { name: 'Check résumé' }).click();
+  const panel = page.getByRole('region', { name: 'Work and project evidence' });
+  await expect(panel).toContainText('1 of 2 matched skills');
+  await panel.getByText(/Review the example/).click();
+  await expect(panel.locator('small')).toContainText('SQL · 40 users');
+  await panel.getByRole('link', { name: 'Python' }).click();
+  await expect(page.locator('#checker-evidence')).toContainText('Skills-list mention');
+  await page.getByRole('button', { name: 'Exclude Python from coverage' }).click();
+  await expect(page.locator('.checker-score')).toHaveText('50%');
+  await expect(page.getByRole('region', { name: 'Check preview' })).toContainText('50%');
+  await page.getByRole('button', { name: 'Restore Python' }).click();
+  await expect(page.locator('.checker-score')).toHaveText('67%');
+  await page.getByRole('button', { name: 'Exclude Python from coverage' }).click();
+  await resume.fill('Skills\nSQL, Python, Docker');
+  await page.getByRole('button', { name: 'Check résumé' }).click();
+  await expect(page.locator('.checker-score')).toHaveText('100%');
+  await expect(page.locator('.checker-delta')).toContainText('+50 points');
+  await job.fill('Required: Python');
+  await page.getByRole('button', { name: 'Check résumé' }).click();
+  await expect(page.locator('.checker-score')).toHaveText('100%');
+  await page.getByRole('button', { name: 'Exclude Python from coverage' }).click();
+  await expect(page.locator('.checker-coverage')).toContainText('All recognized skills excluded');
+  await page.getByRole('button', { name: 'Restore Python' }).click();
+  await expect(page.locator('.checker-score')).toHaveText('100%');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

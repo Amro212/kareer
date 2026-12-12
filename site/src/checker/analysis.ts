@@ -1,3 +1,4 @@
+import { workExamples, type Example } from './examples.ts';
 import { skills } from './skills.ts';
 
 export const maxFileBytes = 10_000_000;
@@ -8,6 +9,7 @@ export class ReaderError extends Error {}
 
 export type ResumeLine = {
   text: string;
+  startsBlock?: boolean;
   page?: number;
   region?: 'header' | 'footer';
   boxes?: { x: number; y: number; width: number; height: number }[];
@@ -20,11 +22,12 @@ export type ResumeDocument = {
   partial?: boolean;
 };
 export type DetectedField = { label: string; value: string; line: number };
-type Section = 'Contact' | 'Experience' | 'Education' | 'Skills' | 'Projects' | 'Summary' | 'Other';
+export type Section = 'Contact' | 'Experience' | 'Education' | 'Skills' | 'Projects' | 'Summary' | 'Other';
 type Evidence = {
   line: number;
   endLine?: number;
   term: string;
+  example?: Example;
   wording: 'Exact wording' | 'Recognized alias';
   context?: 'Experience or project example' | 'Skills-list mention';
 };
@@ -33,6 +36,8 @@ type Requirement = {
   wording: string;
   excerpt: string;
   weight: number;
+  postingCount: number;
+  resumeCount: number;
   evidence: Evidence[];
 };
 
@@ -40,13 +45,13 @@ const headings: Record<string, Section> = {
   contact: 'Contact', 'contact details': 'Contact', 'contact information': 'Contact',
   experience: 'Experience', 'work experience': 'Experience', 'professional experience': 'Experience',
   employment: 'Experience', 'employment history': 'Experience', 'work history': 'Experience',
-  'relevant experience': 'Experience', 'professional background': 'Experience', 'career history': 'Experience',
+  'relevant experience': 'Experience', 'professional background': 'Experience', 'career history': 'Experience', 'work': 'Experience', 'employment experience': 'Experience', 'internships': 'Experience',
   'professional history': 'Experience', 'professional work experience': 'Experience', 'industry experience': 'Experience',
   education: 'Education', 'education and training': 'Education', 'academic background': 'Education',
   skills: 'Skills', 'technical skills': 'Skills', 'core competencies': 'Skills',
   'core skills': 'Skills', 'key skills': 'Skills', 'skills and tools': 'Skills', 'technical expertise': 'Skills',
   'skills and technologies': 'Skills', technologies: 'Skills', 'technical proficiencies': 'Skills',
-  projects: 'Projects', 'selected projects': 'Projects', 'personal projects': 'Projects',
+  projects: 'Projects', 'selected projects': 'Projects', 'personal projects': 'Projects', 'key projects': 'Projects', 'professional projects': 'Projects', 'academic projects': 'Projects',
   summary: 'Summary', 'professional summary': 'Summary', profile: 'Summary', objective: 'Summary',
   credentials: 'Other', certifications: 'Other', awards: 'Other', languages: 'Other',
   publications: 'Other', 'volunteer experience': 'Other', references: 'Other',
@@ -59,7 +64,7 @@ const link = /(?:https?:\/\/[^\s|<>]+|(?:www\.|(?:linkedin|github)\.com\/)[^\s|<
 const dateRange = /\b(?:19|20)\d{2}\s*(?:[-–—]|to)\s*(?:(?:[a-z]{3,9}\.?\s+|(?:0?[1-9]|1[0-2])[/.])?(?:19|20)\d{2}|present|current|now|ongoing)\b/i;
 const degree = /\b(?:bachelor|master|doctorate|diploma|associate degree|ph\.?\s*d\.?|b\.?sc\.?|m\.?sc\.?|mba|b\.?a\.|b\.?s\.|m\.?a\.)\b/i;
 const school = /\b(?:university|college|polytechnic|institute|school)\b/i;
-const role = /\b(?:analyst|assistant|associate|clerk|consultant|coordinator|designer|developer|director|electrician|engineer|intern|lead|machinist|manager|nurse|operator|specialist|supervisor|technician|welder)\b/i;
+const role = /\b(?:analyst|assistant|associate|clerk|consultant|coordinator|designer|developer|director|electrician|engineer|intern|lead|machinist|manager|nurse|operator|specialist|supervisor|technician|welder|scientist|architect|accountant|representative|researcher|officer|therapist|mechanic|strategist|recruiter|pharmacist|instructor|teacher|administrator|writer|marketer|plumber|advisor|executive)\b/i;
 const name = /^(?:\p{Lu}[\p{L}.'’-]*)(?:\s+\p{Lu}[\p{L}.'’-]*){1,3}$/u;
 
 export function plainTextDocument(text: string): ResumeDocument {
@@ -122,12 +127,12 @@ function detectFields(lines: ResumeLine[]) {
 
 const requiredCue = /\b(?:must(?: have| know)?|required|requirements?|minimum|essential|mandatory|need(?:ed)? to have)\b/i;
 const preferredCue = /\b(?:prefer(?:red|able|ence)?|nice[- ]to[- ]have|bonus|desirable|a plus|optional|advantage|helpful|not (?:essential|required|mandatory) but)\b/i;
-const qualificationCue = /\b(?:experience|proficien(?:t|cy)|knowledge|familiarity|familiar with|strong|hands[- ]on|skilled in|qualified|qualification|competenc(?:y|ies)|skills?|ability|expertise|background|certifi(?:ed|cation)|licen[cs]ed|degree)\b/i;
-const manualCue = /\b(?:(?:at least\s+)?(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)\+?\s*(?:(?:to|[-–])\s*\d+\s*)?(?:years?|months?)|bachelor(?:'s)?|master(?:'s)?|associate degree|degree|diploma|doctorate|ph\.?\s*d\.?|certifi(?:cation|ed|cate)|licen[cs](?:e|ed|ure)|registration|credential|(?:eligible|legally able|entitled|authori[sz]ed) to work|right to work|work (?:authori[sz]ation|permit|sponsorship)|visa sponsorship|employment sponsorship|without sponsorship|citizenship|(?:based|located|reside|residency|on[- ]?site|in[- ]office|relocat\w*|commut\w*)\b|(?:fluency|fluent|bilingual|proficien(?:t|cy))\s+(?:(?:in|with)\s+)?(?:English|French|Spanish|German|Mandarin)|(?:English|French|Spanish|German|Mandarin)\s+(?:required|fluency|language|proficiency)|CPR|BLS|ACLS|CPA|PMP|Journeyperson|Red Seal)\b/i;
-const alternatives = /\b(?:or|and\/or|equivalent|one of|either)\b/i;
+const qualificationCue = /\b(?:\d+\+?\s*(?:or more\s+)?(?:years?|months?)\s+(?:of|with|in|using)|experience|proficien(?:t|cy)|knowledge|familiarity|familiar with|strong|hands[- ]on|skilled in|qualified|qualification|competenc(?:y|ies)|skills?|ability|expertise|background|certifi(?:ed|cation)|licen[cs]ed|degree)\b/i;
+const manualCue = /\b(?:(?:at least\s+)?(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)\+?\s*(?:(?:to|[-–])\s*\d+\s*|or more\s+)?(?:years?|months?)|bachelor(?:'s)?|master(?:'s)?|associate degree|degree|diploma|doctorate|ph\.?\s*d\.?|certifi(?:cation|ed|cate)|licen[cs](?:e|ed|ure)|registration|credential|(?:eligible|legally able|entitled|authori[sz]ed) to work|right to work|work (?:authori[sz]ation|permit|sponsorship)|visa sponsorship|employment sponsorship|without sponsorship|citizenship|(?:based|located|reside|residency|on[- ]?site|in[- ]office|relocat\w*|commut\w*)\b|(?:fluency|fluent|bilingual|proficien(?:t|cy))\s+(?:(?:in|with)\s+)?(?:English|French|Spanish|German|Mandarin)|(?:English|French|Spanish|German|Mandarin)\s+(?:required|fluency|language|proficiency)|CPR|BLS|ACLS|CPA|PMP|Journeyperson|Red Seal)\b/i;
+const alternatives = /\b(?:or(?! more\b)|and\/or|equivalent|one of|either)\b/i;
 const negativeBefore = /\b(?:(?:no|without|lack(?:ing|s)?|never|not)\s+(?:(?:any|prior|previous|professional|hands-on|practical|direct|working|used|using)\s+)*(?:(?:skills?|experience|knowledge|familiarity|familiar|experienced|proficient|worked)\s+(?:with|in|using|of)\s+)?|(?:do(?:es)? not|did not|don['’]t|doesn['’]t|haven['’]t|have not)\s+(?:require|use|used|know|worked with|have experience with)\s+)$/i;
 const negativeAfter = /^\s*(?:experience\s+)?(?:(?:is|are|was|were)\s+)?(?:not\s+|isn['’]t\s+|aren['’]t\s+)(?:required|necessary|needed|mandatory|essential)\b/i;
-const sectionHeading = /^(?:(?<preferred>preferred(?: qualifications| skills| requirements| experience)?|nice[- ]to[- ]have(?:s)?|bonus(?: points)?|optional(?: skills)?|desirable(?: skills)?)|(?<required>(?:(?:key|job|technical|core|position) )?requirements?|(?:minimum|required|essential|mandatory|basic)(?: qualifications| skills| requirements| experience)?|must[- ]haves?|what you(?:['’]ll)? need(?: to (?:bring|succeed))?)|(?<standard>(?:other )?qualifications|(?:technical |key )?skills|what you['’]ll bring|what you bring|what we['’]re looking for|about you|(?:key )?responsibilities|what you['’]ll do|what you will do|the role|about the role)|(?<skip>benefits(?: and perks)?|perks(?: and benefits)?|what we offer|compensation(?: and benefits)?|about (?:us|the company)|who we are|equal opportunity|how to apply))$/i;
+const sectionHeading = /^(?:(?<preferred>desired qualifications|preferred(?: qualifications| skills| requirements| experience)?|nice[- ]to[- ]have(?:s)?|bonus(?: points)?|optional(?: skills)?|desirable(?: skills)?)|(?<required>(?:(?:key|job|technical|core|position) )?requirements?|(?:minimum|required|essential|mandatory|basic)(?: qualifications| skills| requirements| experience)?|must[- ]haves?|what you(?:['’]ll)? need(?: to (?:bring|succeed))?)|(?<standard>(?:other |key )?qualifications|(?:technical |key )?skills|what you['’]ll bring|what you bring|what we['’]re looking for|about you|(?:key )?responsibilities|what you['’]ll do|what you will do|what you['’]ll be doing|what you do|your responsibilities|job description|in this role|the role|about the role)|(?<skip>benefits(?: and perks)?|perks(?: and benefits)?|what we offer|compensation(?: and benefits)?|about (?:us|the company)|who we are|equal opportunity|how to apply))$/i;
 const credential = /\b(?:certifi(?:cation|ed|cate)|licen[cs](?:e|ed|ure)|degree|diploma|bachelor|master)\b/i;
 const listJoin = /^(?:[,/&]|\band\b|\bor\b|\bnor\b|\bplus\b|\s)+$/i;
 
@@ -206,7 +211,8 @@ function requirementsFrom(posting: string) {
         listJoin.test(input.slice(all[i - 1].end, item.start))) && /^[.!]?$/.test(input.slice(all.at(-1)!.end));
       const mixedList = all.length >= 2 && input.includes(',') &&
         input.split(',').every(piece => /^[\p{L}\p{N}+#./ -]{1,35}$/u.test(piece) && piece.trim().split(' ').length <= 3);
-      const relevant = area > 0 || bareList || mixedList || requiredCue.test(clause) || preferredCue.test(clause) || qualificationCue.test(clause);
+      const duty = /^(?:(?:you(?:['’]ll| will)?|we need you to) )?(?:build|design|implement|develop|deploy|manage|maintain|use|work with|proficient in|expert in)\b/i.test(clause);
+      const relevant = area > 0 || (all.length > 0 && duty) || bareList || mixedList || requiredCue.test(clause) || preferredCue.test(clause) || qualificationCue.test(clause);
       if (manualCue.test(clause) && (relevant || /\b(?:must|only|sponsorship|eligible|relocat\w*)\b/i.test(clause))) manual.add(clause);
       if (!relevant) continue;
       if (!all.length || all.some(item => item.negated) || alternatives.test(clause)) manual.add(clause);
@@ -240,7 +246,13 @@ function requirementsFrom(posting: string) {
           for (const _ of piece.matchAll(/\0/g)) {
             const { skill, wording, negated } = all[index++];
             if (negated || excluded) continue;
-            if ((requirements.get(skill)?.weight ?? 0) < weight) requirements.set(skill, { skill, wording, excerpt: clause, weight, evidence: [] });
+            const existing = requirements.get(skill);
+            if (existing) {
+              existing.postingCount++;
+              if (weight > existing.weight) Object.assign(existing, { weight, wording, excerpt: clause });
+            } else {
+              requirements.set(skill, { skill, wording, excerpt: clause, weight, evidence: [], postingCount: 1, resumeCount: 0 });
+            }
           }
         }
       }
@@ -249,7 +261,108 @@ function requirementsFrom(posting: string) {
   return { requirements: [...requirements.values()].sort((a, b) => b.weight - a.weight || a.skill.localeCompare(b.skill, 'en')), manual: [...manual] };
 }
 
-export function analyzeResume(document: ResumeDocument, posting: string) {
+function targetTitle(posting: string, lines: ResumeLine[], sections: (Section | undefined)[]) {
+  const start = posting.trim().split(/\r?\n/, 5);
+  const label = /^(?:job title|position|role)\s*:\s*/i;
+  const title = (start.find(line => label.test(line)) ?? start[0]).replace(label, '')
+    .split(/\s+(?:[|–—-]|at)\s+|\s*\(/i)[0].trim();
+  if (!role.test(title) || title.length > 85 || title.split(/\s+/).length > 8 ||
+      requiredCue.test(title) || preferredCue.test(title) || /[.!?:,;]$|\b(?:we|hiring|looking|seeking|you|experience|with|must|will)\b/i.test(title)) return;
+  const words = (text: string) => normalized(text).replace(/\bsr\.?\s/g, 'senior ').replace(/[-‐‑ ]+/g, ' ');
+  const pattern = new RegExp('(?<![a-z0-9])' + escapePattern(words(title)) + '(?![a-z0-9])', 'i');
+  const line = lines.findIndex((item, i) => !item.region && (!sections[i] || sections[i] === 'Summary' || sections[i] === 'Experience') &&
+    pattern.test(words(searchable(item.text))));
+  return { title, line: line < 0 ? undefined : line };
+}
+
+const educationLevels = [
+  ['Bachelor’s', /\b(?:bachelor|b\.?sc|b\.?s|b\.?a|b\.?eng)\b/i],
+  ['Master’s', /\b(?:master|m\.?sc|m\.?s|m\.?a|m\.?eng|mba)\b/i],
+  ['Doctorate', /\b(?:doctorate|doctoral|ph\.?d)\b/i],
+  ['Diploma', /\bdiploma\b/i],
+] as const;
+const certificates = /\b(?:CPR|BLS|ACLS|CPA|PMP|Red Seal|Journeyperson)\b/gi;
+
+// Look for literal wording for unfamiliar products and named qualifications.
+// Only index terms requested in the posting and leave these out of scoring.
+function literalReferences(clauses: string[], lines: ResumeLine[]) {
+  const candidates = clauses.map(clause => clause.split(/,|\s+(?:and|or)\s+/i).map(part => part.trim()
+    .replace(/^(?:(?:experience with|knowledge of|proficient in|familiarity with|using|and|either|one of|a|an)\s+)+/i, '')
+    .replace(/\s+(?:is )?(?:required|preferred|experience)\.?$/i, '').trim().replace(/[.!]$/, ''))
+    .filter(term => /^[A-Z][\w+#./-]*(?: [A-Z][\w+#./-]*){0,3}$/.test(term) && term.length <= 65 &&
+      !mentions(term).length && !manualCue.test(term)));
+  const requested = new Set(candidates.flat().map(normalized));
+  const found = new Map<string, number>();
+  if (requested.size) {
+    for (const [line, source] of lines.entries()) {
+      if (source.region) continue;
+      const input = searchable(source.text);
+      const words = [...input.matchAll(/[\w+#./-]+/g)];
+      for (const [i, word] of words.entries()) {
+        if (negativeBefore.test(input.slice(Math.max(0, word.index - 100), word.index))) continue;
+        for (const last of words.slice(i, i + 4)) {
+          const key = normalized(input.slice(word.index, last.index + last[0].length)).replace(/\.$/, '');
+          if (requested.has(key) && !found.has(key)) found.set(key, line);
+        }
+      }
+    }
+  }
+  return candidates.map(terms => terms.flatMap(term => {
+    const line = found.get(normalized(term));
+    return line === undefined ? [] : [[term, line] as const];
+  }));
+}
+
+// Keep the full posting clause for verification. A skill used in a dated
+// role doesn't tell us how long it was used or whether a licence is current.
+function reviewQualifications(clauses: string[], bySkill: Map<string, Omit<Evidence, 'wording'>[]>,
+  lines: ResumeLine[], sections: (Section | undefined)[]) {
+  if (!clauses.length) return [];
+  const credentials = new Map<string, number>();
+  for (const [i, source] of lines.entries()) {
+    if (source.region) continue;
+    const input = searchable(source.text);
+    if (/\b(?:no|without|not|expired|pursuing|pending|in progress)\b/i.test(input)) continue;
+    if (sections[i] === 'Education') {
+      for (const [level, pattern] of educationLevels) {
+        if (pattern.test(input)) credentials.set(level, i);
+      }
+    }
+    for (const match of input.matchAll(certificates)) credentials.set(match[0].toUpperCase(), i);
+  }
+  const bestMatch = new Map<string, Omit<Evidence, 'wording'>>();
+  for (const [skill, hits] of bySkill) {
+    const best = hits.find(hit => hit.example?.roleLine !== undefined) ?? hits.find(hit => hit.example) ?? hits[0];
+    bestMatch.set(skill, best);
+  }
+  const references = literalReferences(clauses, lines);
+  return clauses.map((clause, index) => {
+    const related = new Map<string, number>(references[index]);
+    const input = searchable(clause);
+    const choices = alternatives.test(input);
+    const duration = /\b(?:years?|months?)\b/i.test(input);
+    for (const { skill, negated } of mentions(input)) {
+      const hit = bestMatch.get(skill);
+      if (negated || !hit) continue;
+      related.set(skill, hit.line);
+      if (duration && hit.example?.roleLine !== undefined) related.set('Role dates', hit.example.roleLine);
+    }
+    for (const [level, pattern] of educationLevels) {
+      const line = credentials.get(level);
+      if (pattern.test(input) && line !== undefined) related.set(level, line);
+    }
+    for (const match of input.matchAll(certificates)) {
+      const line = credentials.get(match[0].toUpperCase());
+      if (line !== undefined) related.set(match[0], line);
+    }
+    const hint = duration ? 'Verify the time spent on this work against the requested duration.' :
+      credential.test(input) ? 'Check the exact credential, field and current status.' :
+      choices ? 'Check which alternative the employer accepts.' : undefined;
+    return { clause, hint, related: [...related] };
+  });
+}
+
+export function analyzeResume(document: ResumeDocument, posting: string, ignored: readonly string[] = []) {
   const { fields, sections, regionOnly } = detectFields(document.lines);
   const findings = [...document.findings];
   const readable = document.lines.some(line => !line.region && hasReadableText(line.text));
@@ -262,18 +375,21 @@ export function analyzeResume(document: ResumeDocument, posting: string) {
   if (regionOnly.length) {
     findings.push({ code: 'header-contact', label: 'Contact details found only in a Word header or footer', detail: 'Consider moving these details into the document body.', line: regionOnly[0] });
   }
-  const { requirements, manual } = requirementsFrom(posting);
-  if (readable && requirements.length) {
-    const bySkill = new Map<string, Omit<Evidence, 'wording'>[]>();
+  const { requirements: recognized, manual } = requirementsFrom(posting);
+  const requirements = recognized.filter(item => !ignored.includes(item.skill));
+  const dates = fields.work.filter(field => field.label === 'Work history dates');
+  const { examples, byLine } = workExamples(document.lines, sections, new Set(dates.map(field => field.line)), bullet);
+  const bySkill = new Map<string, Omit<Evidence, 'wording'>[]>();
+  if (readable && (requirements.length || manual.length)) {
     const headings = new Set(fields.headings.map(field => field.line));
     const clauses = document.lines.map(source => clauseParts(source.text).map(searchable));
     let continuation = 0;
     for (const [line, source] of document.lines.entries()) {
       const section = sections[line];
-      const context = section === 'Skills' ? 'Skills-list mention' :
-        (section === 'Experience' || section === 'Projects') && bullet.test(source.text) ? 'Experience or project example' : undefined;
+      const example = byLine.get(line);
+      const context = section === 'Skills' ? 'Skills-list mention' : example ? 'Experience or project example' : undefined;
       const next = document.lines[line + 1];
-      const mayWrap = next && !headings.has(line + 1) && !headings.has(line) && !bullet.test(next.text) &&
+      const mayWrap = next && !next.startsBlock && !headings.has(line + 1) && !headings.has(line) && !bullet.test(next.text) &&
         next.page === source.page && next.region === source.region && /[\p{L}\p{N}]$/u.test(source.text);
       for (const [i, clause] of clauses[line].entries()) {
         const current = clause.slice(continuation);
@@ -296,7 +412,7 @@ export function analyzeResume(document: ResumeDocument, posting: string) {
           if (wrapped) continuation = end - current.length - 1;
           if (negated) continue;
           const matches = bySkill.get(skill) ?? [];
-          matches.push({ term: wording, line, endLine: wrapped ? line + 1 : undefined, context });
+          matches.push({ term: wording, line, endLine: wrapped ? line + 1 : undefined, context, example });
           bySkill.set(skill, matches);
         }
       }
@@ -304,16 +420,26 @@ export function analyzeResume(document: ResumeDocument, posting: string) {
     for (const requirement of requirements) {
       const matches = bySkill.get(requirement.skill) ?? [];
       const exact = matches.find(match => normalized(match.term) === normalized(requirement.wording));
-      const example = matches.find(match => match.context === 'Experience or project example');
-      const selected = exact ?? example ?? matches[0];
-      requirement.evidence = (selected ? [selected, ...(example && example.line !== selected.line && selected.context !== example.context ? [example] : [])] : [])
+      requirement.resumeCount = matches.length;
+      for (const match of matches) match.example?.skills.add(requirement.skill);
+      const best = matches.find(match => match.example?.metric) ?? matches.find(match => match.example);
+      const selected = exact ?? best ?? matches[0];
+      const evidence = selected ? [selected] : [];
+      if (best && best.line !== selected.line) evidence.push(best);
+      requirement.evidence = evidence
         .map(match => ({ ...match, wording: normalized(match.term) === normalized(requirement.wording) ? 'Exact wording' : 'Recognized alias' }));
     }
   }
   const matched = requirements.filter(requirement => requirement.evidence.length);
   const totalWeight = requirements.reduce((sum, requirement) => sum + requirement.weight, 0);
   const matchedWeight = matched.reduce((sum, requirement) => sum + requirement.weight, 0);
+  const supported = matched.filter(item => item.evidence.some(hit => hit.example));
+  const mentionOnly = matched.filter(item => !item.evidence.some(hit => hit.example))
+    .sort((a, b) => b.weight - a.weight || b.postingCount - a.postingCount);
+  const title = readable ? targetTitle(posting, document.lines, sections) : undefined;
+  const review = reviewQualifications(manual, bySkill, readable ? document.lines : [], sections);
   return {
+    title, examples, ignored, supported: supported.length, mentionOnly, review,
     readable, findings, fields, requirements, manual, matched: matched.length, matchedWeight, totalWeight,
     coverage: readable && totalWeight ? Math.round(100 * matchedWeight / totalWeight) : null,
     missingRequired: readable ? requirements.filter(requirement => requirement.weight === 3 && !requirement.evidence.length) : [],
