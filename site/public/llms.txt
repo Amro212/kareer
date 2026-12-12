@@ -1,6 +1,6 @@
 # Kareer
 
-> Kareer is a desktop Chrome and Firefox extension that fills job application forms from a saved profile. Local autofill is free. Optional Kareer AI helps answer application questions and draft tailored résumés and cover letters.
+> Kareer is a desktop Chrome and Firefox extension that fills job application forms from a saved profile. Local autofill is free. Applicants can review and edit answers before submitting. Optional Kareer AI drafts answers, résumés and cover letters using a free trial, one-time credit packs or a monthly plan.
 
 ## Product and setup
 

@@ -604,6 +604,17 @@ function Report({ report, heading, onEdit, onStart, onAdjust }: {
         {hint && <p>{hint}</p>}
       </li>)}</ul>
     </section>}
+    <aside className="checker-next">
+      <div>
+        <h3>Autofill your next application for free</h3>
+        <p>Save your details in the Kareer extension. Review and edit each answer before you submit.</p>
+      </div>
+      <div className="checker-next-actions">
+        <Button asChild className="lime-button"><a href={chromeStore + campaign}>Get for Chrome</a></Button>
+        <Button asChild variant="outline"><a href={firefoxStore + campaign}>Get for Firefox</a></Button>
+        <a href={tailoring}>Read the tailoring guide</a>
+      </div>
+    </aside>
     <div id="checker-source" tabIndex={-1}>
       {desktop ? <div className="checker-source-grid">{extracted}{detected}</div> :
         <Tabs value={tab} onValueChange={setTab} className="checker-source-tabs">
@@ -611,13 +622,5 @@ function Report({ report, heading, onEdit, onStart, onAdjust }: {
           <TabsContent value="lines">{extracted}</TabsContent><TabsContent value="fields">{detected}</TabsContent>
         </Tabs>}
     </div>
-    <aside className="checker-next">
-      <div><h3>Ready to apply?</h3><p>Use Kareer to fill applications from your saved profile.</p></div>
-      <div className="checker-next-actions">
-        <Button asChild className="lime-button"><a href={chromeStore + campaign}>Get for Chrome</a></Button>
-        <Button asChild variant="outline"><a href={firefoxStore + campaign}>Get for Firefox</a></Button>
-        <a href={tailoring}>Read the tailoring guide</a>
-      </div>
-    </aside>
   </section>;
 }
