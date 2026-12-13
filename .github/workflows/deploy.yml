@@ -44,6 +44,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         id: pages-artifact
         with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: site-dist
 
       # The Actions artifact can take time to appear in the lookup Pages uses.
@@ -70,3 +71,5 @@ jobs:
 
       - uses: actions/deploy-pages@v4
         id: deployment
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
