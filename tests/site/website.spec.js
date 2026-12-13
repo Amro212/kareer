@@ -9,7 +9,9 @@ test('SEO pages expose their core content without scripts', async ({ browser, ba
   try {
     const page = await context.newPage();
     await page.goto('/');
-    await expect(page.locator('h1')).toHaveText('Job application autofill for Chrome and Firefox');
+    await expect(page.locator('h1')).toHaveText('Autofill job applications for free.');
+    await expect(page.locator('.hero-explanation')).toContainText(offers.pack.price);
+    await expect(page.locator('.cost-copy')).toContainText(String(Math.floor(offers.pack.credits / (2 * credits.costs.document))));
     const faq = page.locator('#faq details').filter({ hasText: 'What does Kareer cost?' });
     await expect(faq.locator('p')).toContainText(offers.monthly.price);
     await faq.locator('summary').focus();
@@ -39,6 +41,7 @@ test('SEO pages expose their core content without scripts', async ({ browser, ba
     const freeAutofill = comparison.getByRole('row').filter({ hasText: 'Basic autofill' });
     await expect(freeAutofill.getByRole('cell', { name: /^Free\b/ })).toHaveCount(2);
     await expect(comparison).toContainText(offers.pack.price);
+    await expect(comparison).toContainText(offers.monthly.price);
     await expect(page.getByRole('main').getByRole('link', { name: 'Install Kareer' })).toHaveAttribute('href', '/setup/');
   } finally {
     await context.close();
@@ -94,7 +97,7 @@ test('hero heading, explanation and install link are visible before hydration', 
   const loaded = page.goto('/');
   try {
     const hero = page.locator('.hero');
-    await expect(hero.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' })).toBeVisible();
+    await expect(hero.getByRole('heading', { name: 'Autofill job applications for free.' })).toBeVisible();
     await expect(hero.locator('#hero-title [data-reveal-visual]')).toBeVisible();
     await expect(hero.locator('[data-hero-stage="copy"]')).toHaveCSS('opacity', '1');
     await expect(hero.locator('[data-hero-stage="buttons"]')).toHaveCSS('opacity', '1');
@@ -198,7 +201,7 @@ test('fictional autofill demo completes, explains answers and replays without AI
     if (new URL(request.url()).origin !== siteOrigin) externalRequests.push(request.url());
   });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Job application autofill for Chrome and Firefox' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Autofill job applications for free.' })).toBeVisible();
   await page.getByRole('button', { name: 'Try the demo', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Ready for your review' })).toBeVisible({ timeout: 15000 });
   await page.getByRole('button', { name: 'Explain answer: Why do you want to work at Northwind Labs?' }).click();
@@ -394,7 +397,7 @@ test('homepage routes generic install CTAs to setup and links both official stor
 test('content and installation links are available without JavaScript', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const page = await context.newPage();
-  for (const [route, heading] of [['/', 'Job application autofill for Chrome and Firefox'], ['/setup/', 'Install and use Kareer'], ['/privacy/', 'Kareer Privacy Policy'], ['/security/', 'Kareer Security'], ['/terms/', 'Kareer Terms of Service'], ['/pricing/', 'Kareer pricing and AI credits']]) {
+  for (const [route, heading] of [['/', 'Autofill job applications for free.'], ['/setup/', 'Install and use Kareer'], ['/privacy/', 'Kareer Privacy Policy'], ['/security/', 'Kareer Security'], ['/terms/', 'Kareer Terms of Service'], ['/pricing/', 'Kareer pricing and AI credits']]) {
     await page.goto(route);
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Privacy', exact: true })).toBeVisible();
@@ -416,7 +419,7 @@ test('robots and sitemap point to the canonical indexable pages', async ({ reque
   expect(await robots.text()).toContain(`Sitemap: ${origin}/sitemap.xml`);
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.ok()).toBe(true);
-  const paths = ['/', '/setup/', '/pricing/', '/compatibility/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/', '/privacy/', '/security/', '/terms/'];
+  const paths = ['/', '/setup/', '/pricing/', '/compatibility/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/', '/tools/ats-resume-checker/', '/privacy/', '/security/', '/terms/'];
   const titles = new Set();
   const descriptions = new Set();
   expect(Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1])).toEqual(paths.map(path => origin + path));

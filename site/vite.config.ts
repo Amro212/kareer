@@ -22,6 +22,7 @@ export default defineConfig({
       compatibility: fileURLToPath(new URL('./compatibility/index.html', import.meta.url)),
       simplifyComparison: fileURLToPath(new URL('./compare/simplify-alternative/index.html', import.meta.url)),
       tailoring: fileURLToPath(new URL('./guides/tailor-resume-and-cover-letter/index.html', import.meta.url)),
+      atsResumeChecker: fileURLToPath(new URL('./tools/ats-resume-checker/index.html', import.meta.url)),
       notFound: fileURLToPath(new URL('./404.html', import.meta.url)),
     }, output: { codeSplitting: { groups: [
       { name: 'motion', test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/ },

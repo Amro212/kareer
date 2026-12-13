@@ -64,6 +64,7 @@ export function TailoringGuide() {
           <li>Open each document in the Kareer workspace and edit the draft. Use the PDF preview to check page breaks and alignment.</li>
           <li>Choose <strong>Download PDF</strong> or <strong>Download Word</strong> from the Download menu. Use PDF or Word (.docx) based on the application’s requirements.</li>
         </ol>
+        <p>Check the exported résumé against the posting with the <a href="/tools/ats-resume-checker/">free ATS Resume Checker</a>.</p>
         <p><a href="/#documents">Try the fictional document preview</a> or <a href="/setup/">install Kareer</a>. The <a href="/privacy/#ai-transmission">privacy policy</a> explains what context is sent for optional AI.</p>
       </section>
     </article>
@@ -75,17 +76,26 @@ export function SimplifyComparison() {
     <div className="reading-intro">
       <a className="back-link" href="/">← Back to Kareer</a>
       <h1>Kareer vs. Simplify Copilot</h1>
-      <p>Both browser extensions offer free autofill on supported job applications. Kareer fills from a profile stored in your browser without requiring an account and offers pay-as-you-go AI credits. Simplify Copilot uses a Simplify account and also offers a job tracker.</p>
+      <p>Both extensions offer free job application autofill. With Kareer, you can review each answer on the employer’s form and buy AI credits for {offers.pack.price} whenever you need help writing. Simplify bundles AI writing with other tools in its Simplify+ subscription.</p>
     </div>
     <div className="table-scroll" role="region" aria-label="Kareer and Simplify comparison" tabIndex={0}>
       <table className="comparison-table">
         <caption>Compare job application autofill</caption>
         <thead><tr><th scope="col">Feature</th><th scope="col">Kareer</th><th scope="col">Simplify Copilot</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Basic autofill</th><td>Free from a locally saved profile and answers.</td><td>Free with a Simplify account.</td></tr>
+          <tr><th scope="row">Basic autofill</th><td>Free with a profile stored in your browser. No account required.</td><td>Free with a Simplify account.</td></tr>
           <tr><th scope="row">Desktop browsers</th><td>Official Chrome and Firefox extensions.</td><td>Chrome and other Chromium browsers. Simplify describes Firefox support as beta.</td></tr>
-          <tr><th scope="row">Review and submission</th><td>Review and edit answers. Auto Submit is off by default.</td><td>Review answers and submit manually in Copilot. Simplify+ offers a separate Autopilot workflow.</td></tr>
-          <tr><th scope="row">Optional AI</th><td>Draft answers and application documents. A one-time {offers.pack.price} pack provides {creditCount(offers.pack.credits)} that do not expire. A monthly plan is also available.</td><td>Simplify+ adds AI writing and résumé tailoring through a recurring subscription.</td></tr>
+          <tr><th scope="row">Review and submission</th><td>Review and edit answers. Auto Submit is off by default.</td><td>Review and submit in Copilot, or enable automatic submission. Simplify also offers a separate Autopilot workflow.</td></tr>
+          <tr>
+            <th scope="row">One-time AI purchase</th>
+            <td>{offers.pack.price} for {creditCount(offers.pack.credits)} that never expire.</td>
+            <td>Simplify+ offers recurring weekly, monthly and quarterly plans.</td>
+          </tr>
+          <tr>
+            <th scope="row">Monthly plan</th>
+            <td>{offers.monthly.price} for {creditCount(offers.monthly.credits)} to draft answers, tailor résumés and write cover letters.</td>
+            <td>US$39.99 for Simplify+ on the web. Includes AI writing, résumé tailoring, referral tools and Autopilot credits.</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -97,7 +107,7 @@ export function SimplifyComparison() {
       <section>
         <h2>Consider what you need from AI</h2>
         <p>Kareer’s basic autofill runs locally. If you use Kareer AI, relevant profile and application context goes through Kareer’s gateway to OpenRouter and its AI provider. See <a href="/pricing/">Kareer pricing</a> and the <a href="/privacy/#ai-transmission">AI data disclosure</a>.</p>
-        <p>Comparison checked November 29, 2026 against Simplify’s <a href="https://feedback.simplify.jobs/en/help/articles/1749022-install-and-set-up-copilot">Copilot setup guide</a> and <a href="https://feedback.simplify.jobs/en/help/articles/5623502-whats-included-in-simplify-features-and-pricing">Simplify+ plan guide</a>.</p>
+        <p>Monthly prices are before tax. Simplify promotions and app store prices can vary. Comparison checked December 12, 2026 against Simplify’s <a href="https://feedback.simplify.jobs/en/help/articles/1749022-install-and-set-up-copilot">Copilot setup guide</a> and <a href="https://feedback.simplify.jobs/en/help/articles/5623502-whats-included-in-simplify-features-and-pricing">Simplify+ plan guide</a>.</p>
         <p><a href="/setup/">Install Kareer</a> or <a href="/#demo">try autofill with fictional data</a>.</p>
       </section>
     </article>

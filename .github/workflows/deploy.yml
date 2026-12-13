@@ -38,6 +38,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: npm ci --prefix site
       - run: node --test tests/unit/site-build.test.js
+      - run: npm run test:checker --prefix site
       - run: npm run build --prefix site
 
       - uses: actions/upload-pages-artifact@v3
