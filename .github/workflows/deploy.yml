@@ -1,6 +1,14 @@
 name: Deploy website
 
 on:
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'src/core/credits.json'
+      - 'src/core/offers.json'
+      - 'package.json'
+      - 'site/package-lock.json'
+      - '.github/workflows/deploy.yml'
   push:
     branches: [master]
     paths:
@@ -8,24 +16,16 @@ on:
       - 'src/core/credits.json'
       - 'src/core/offers.json'
       - 'package.json'
+      - 'site/package-lock.json'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -35,17 +35,47 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
 
-      - uses: actions/configure-pages@v5
       - run: npm ci --prefix site
       - run: node --test tests/unit/site-build.test.js
       - run: npm run test:checker --prefix site
       - run: npm run build --prefix site
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kareer-site-${{ github.run_id }}-${{ github.run_attempt }}
+          path: site-dist
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: kareer-site-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/site-dist
+
       - uses: actions/upload-pages-artifact@v3
         id: pages-artifact
         with:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-          path: site-dist
+          path: ${{ runner.temp }}/site-dist
 
       # The Actions artifact can take time to appear in the lookup Pages uses.
       - name: Check that the Pages artifact is available
