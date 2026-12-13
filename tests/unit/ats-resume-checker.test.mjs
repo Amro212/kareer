@@ -72,6 +72,19 @@ test('explicit required and preferred cues keep their own weight within one post
 
 const compare = (resume, posting) => analyzeResume(plainTextDocument(resume), posting);
 
+test('blank lines in pasted text separate skill phrases and work examples', () => {
+  for (const newline of ['\n', '\r\n', '\r']) {
+    const result = compare(['Skills', 'React', '', 'Native English speaker'].join(newline), 'Required: React');
+    assert.equal(result.coverage, 100);
+    assert.equal(result.requirements[0].evidence[0].line, 1);
+    const work = compare(['Experience', 'Built dashboards', ' \t', '', 'for 100 users'].join(newline), '');
+    assert.equal(work.examples[0].endLine, 1);
+    assert.equal(work.examples[0].metric, undefined);
+  }
+  assert.equal(compare('Skills\nReact\nNative', 'Required: React Native').coverage, 100);
+  assert.equal(compare('Experience\nBuilt dashboards\nfor 100 users', '').examples[0].metric, '100 users');
+});
+
 test('URLs, email addresses, common verbs and R&D cannot be skill evidence', () => {
   const result = compare('react@example.com | github.com/docker/python\nExperience\n• React to alerts and excel in R&D using Python.', 'Required: React, Docker, Excel, R programming, Python');
   assert.deepEqual(result.requirements.filter(item => item.evidence.length).map(item => item.skill), ['Python']);
