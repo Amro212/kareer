@@ -68,7 +68,14 @@ const role = /\b(?:analyst|assistant|associate|clerk|consultant|coordinator|desi
 const name = /^(?:\p{Lu}[\p{L}.'’-]*)(?:\s+\p{Lu}[\p{L}.'’-]*){1,3}$/u;
 
 export function plainTextDocument(text: string): ResumeDocument {
-  return { format: 'text', findings: [], lines: text.split(/\r\n?|\n/).map(line => ({ text: line.trim() })).filter(line => line.text) };
+  const lines: ResumeLine[] = [];
+  let startsBlock = true;
+  for (const raw of text.split(/\r\n?|\n/)) {
+    const trimmed = raw.trim();
+    if (trimmed) lines.push({ text: trimmed, startsBlock });
+    startsBlock = !trimmed;
+  }
+  return { format: 'text', findings: [], lines };
 }
 
 export function hasReadableText(text: string) {
