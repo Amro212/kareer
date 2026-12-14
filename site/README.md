@@ -21,6 +21,17 @@ manual runs. The setup page links to both browser stores and documents how to
 build Kareer locally. The separate **Prepare store packages** workflow builds
 submissions for the Chrome Web Store and Mozilla Add-ons.
 
+Website-changing pull requests from this repository get a Cloudflare Pages preview
+at `https://pr-<number>.kareer-preview.pages.dev`. The **Deploy Cloudflare preview**
+job uploads the validated site artifact and links both the PR alias and the
+specific deployment in its summary. Fork pull requests still build and retain the
+downloadable Actions artifact.
+
+The `cloudflare-preview` GitHub environment needs a
+`CLOUDFLARE_PAGES_API_TOKEN` secret with Cloudflare Pages Edit on the account
+that owns `kareer-preview`. The Pages project's production branch is `master`.
+The workflow only sends `pr-<number>` preview deployments to that project.
+
 Focused checks (Playwright uses the root repository's existing test dependency):
 
 ```sh
