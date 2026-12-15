@@ -1,18 +1,20 @@
 import { FORM_CONTROLS, isKareerElement, observedShadows } from './domRoots.js';
 import { JOB_HEADINGS } from './jobDetection.js';
-import { detectJobPage, manuallyActivated } from './jobs.js';
+import { detectJobPage, manuallyActivated, JOB_DESCRIPTION, JOB_DESCRIPTION_FALLBACK, JOB_LOCATION } from './jobs.js';
+import { VALIDATION_MESSAGES } from './validation.js';
 
 const pages = new WeakMap();
 const FIELD = 1, CONTEXT = 2, STEP = 4, VALIDATION = 8;
 const ALL = FIELD | CONTEXT | STEP | VALIDATION;
-const ARTICLE = 16;
+const ARTICLE = 16, DESCRIPTION_FALLBACK = 32;
 const applyAction = /^apply(?: now| for (?:this )?(?:job|position))?$/i;
-const textTargets = `${JOB_HEADINGS},title,label,button,a,[role="button"],option,[role="option"],[role="alert"],script[type="application/ld+json"],[slot="label-content"],.field-error,.validation-error,.error`;
-const context = '[itemprop="description"],[itemprop="jobLocation"],[itemprop="hiringOrganization"],.job__location,.job-location,.job-description,.job__description,#job-description,.posting-company,.posting-header,.ashby-job-posting-description,[data-testid="job-location"],[data-testid="company-name"],[data-automation-id="locations"],.ashby-job-posting-left-pane';
+const textTargets = `${JOB_HEADINGS},title,label,button,a,[role="button"],option,[role="option"],script[type="application/ld+json"],[slot="label-content"]`;
+const validationTargets = `${VALIDATION_MESSAGES},.error`;
+const context = `${JOB_DESCRIPTION},${JOB_LOCATION},[itemprop="hiringOrganization"],.posting-company,.posting-header,[data-testid="company-name"],.ashby-job-posting-left-pane`;
 const adapters = '#grnhse_app,#job_application_location,#ashby_embed,[data-ashby-root],.ashby-application-form,.ashby-select-input,.ashby-application-form-field-entry,oc-oneclick-form,[data-automation-id="progressBar"],[data-automation-id*="next-button"],[data-automation-id*="NextButton"],[data-automation-id*="saveAndContinue"],[data-automation-id="save-and-continue-button"]';
 const intent = /\b(?:apply|application|employment|careers?|job description|about (?:the|this) (?:role|job)|resume|curriculum vitae|cover letter|cv|education|(?:personal|contact) (?:information|details)|work experience|voluntary disclosures|my information|my experience|review|thank you|submission)\b/i;
 const navigation = /\b(?:next|continue|submit|finish|save|send|complete)\b/i;
-const attributes = ['hidden','aria-hidden','aria-label','aria-labelledby','label','autocomplete','name','id','type','role','src','class','style','for','form','action','href','contenteditable','aria-haspopup','data-automation-id','data-ashby-root','data-test','data-testid','itemprop','aria-invalid','aria-busy','aria-current','aria-disabled','disabled','readonly','required','aria-required','checked','selected','value','aria-checked','aria-selected','aria-expanded','aria-describedby','aria-pressed','content'];
+const attributes = ['hidden','aria-hidden','aria-label','aria-labelledby','label','autocomplete','name','id','type','role','src','class','style','for','form','action','href','contenteditable','aria-haspopup','data-automation-id','data-ashby-root','data-test','data-testid','data-error','itemprop','aria-invalid','aria-busy','aria-current','aria-disabled','disabled','readonly','required','aria-required','checked','selected','value','aria-checked','aria-selected','aria-expanded','aria-describedby','aria-pressed','content'];
 const rootOptions = { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: attributes };
 
 function visibilityStyle(css) {
@@ -27,7 +29,7 @@ function signals(el) {
   if (el.matches(adapters)) return ALL;
   if (el.matches(`${FORM_CONTROLS},label,form,[role="form"],[slot="label-content"]`)) return FIELD | CONTEXT;
   if (el.matches('option,[role="option"],[role="listbox"]')) return FIELD;
-  if (el.matches('[role="alert"],.error,.field-error,.validation-error,[aria-busy="true"]')) return VALIDATION;
+  if (el.matches('[aria-busy="true"]')) return VALIDATION;
   if (el.matches('[aria-current="step"]')) return STEP;
   if (el.matches(JOB_HEADINGS)) return STEP | (intent.test(el.textContent) || tag === 'h1' ? CONTEXT : 0);
   if (tag === 'a' || tag === 'button' || el.getAttribute('role') === 'button') {
@@ -35,7 +37,7 @@ function signals(el) {
     if (intent.test(text)) return CONTEXT | STEP;
     if (navigation.test(text)) return STEP;
   }
-  return tag === 'article' ? ARTICLE : 0;
+  return 0;
 }
 
 function watch(doc) {
@@ -52,8 +54,15 @@ function watch(doc) {
   let work, probing, deferred = 0, evidence, evidenceUrl;
   const win = doc.defaultView;
 
+  // `article` and `main` are also common on unrelated feeds.
+  function jobContextActive() {
+    for (const sub of listeners) if (sub.trackJobContext?.()) return true;
+    return false;
+  }
+
   function notify(flags) {
     if (flags & ARTICLE && hasApplyAction) flags |= CONTEXT;
+    if (flags & DESCRIPTION_FALLBACK && jobContextActive()) flags |= CONTEXT;
     flags &= ALL;
     if (!flags || disposed) return;
     const change = {
@@ -71,6 +80,9 @@ function watch(doc) {
   function remember(el) {
     const root = el.getRootNode();
     let mask = signals(el);
+    if (el.hasAttributes() && el.matches(validationTargets)) mask |= VALIDATION;
+    if (el.matches(JOB_DESCRIPTION_FALLBACK)) mask |= DESCRIPTION_FALLBACK;
+    if (el.localName === 'article') mask |= ARTICLE;
     if (el.id && labelIds.get(root)?.has(el.id)) mask |= FIELD | CONTEXT;
     if (el.hasAttribute('aria-labelledby') && (mask & FIELD || el.matches('button,[role="button"]'))) {
       if (!labelIds.has(root)) labelIds.set(root, new Set());
@@ -188,6 +200,7 @@ function watch(doc) {
   function mutations(records) {
     let flags = 0, removed = false;
     const additions = new Set();
+    const trackFallback = jobContextActive();
     if (url !== doc.location?.href) { url = doc.location?.href; flags = ALL; }
     for (const m of records) {
       const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
@@ -206,6 +219,7 @@ function watch(doc) {
       }
       const target = el?.closest(textTargets);
       if (target) flags |= (known.get(target) || 0) | remember(target);
+      if (el?.closest(validationTargets)) flags |= VALIDATION;
       const ids = el && labelIds.get(el.getRootNode());
       if (ids) {
         for (let p = el; p; p = p.parentElement) {
@@ -215,7 +229,7 @@ function watch(doc) {
           if (node.id && ids.has(node.id)) flags |= FIELD | CONTEXT;
         }
       }
-      if (el?.closest(context)) flags |= CONTEXT;
+      if (el?.closest(context) || (trackFallback && el?.closest(JOB_DESCRIPTION_FALLBACK))) flags |= CONTEXT;
       if (m.type !== 'childList') continue;
       for (const node of m.removedNodes) {
         if (node.nodeType !== 1 || isKareerElement(node)) continue;
@@ -249,8 +263,8 @@ function watch(doc) {
   doc.addEventListener('visibilitychange', resume);
   win.addEventListener('pageshow', resume);
   return {
-    subscribe(changed, passive, workflow) {
-      const sub = { changed, passive, workflow };
+    subscribe(changed, { passive, workflow, trackJobContext } = {}) {
+      const sub = { changed, passive, workflow, trackJobContext };
       listeners.add(sub);
       return {
         evidence() {
@@ -279,7 +293,7 @@ function watch(doc) {
   };
 }
 
-export function observeJobPage(doc, changed, { passive, workflow = false } = {}) {
+export function observeJobPage(doc, changed, options) {
   if (!pages.has(doc)) pages.set(doc, watch(doc));
-  return pages.get(doc).subscribe(changed, passive, workflow);
+  return pages.get(doc).subscribe(changed, options);
 }

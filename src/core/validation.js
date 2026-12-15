@@ -3,6 +3,8 @@ import { isDisabled } from './navigation.js';
 import { detectAdapter } from './adapters/index.js';
 import { readCheckboxQuestion } from './adapters/application-fields.js';
 
+export const VALIDATION_MESSAGES = '[role="alert"],.field-error,.validation-error,.error-message,[data-error]';
+
 // ARIA alerts announce success and progress as well as errors.
 function isErrorMessage(node) {
   if (node.matches('.error,.field-error,.validation-error,.error-message,[data-error]')) return true;
@@ -33,7 +35,7 @@ export function inspectValidation(fields, control = null, doc = document) {
     messages.forEach(node => owned.add(node));
     if (invalid || missing || messages.some(node => visibleText(node))) errors.push({ fieldId: field.id, label: field.label, kind: el.getAttribute('aria-invalid') === 'true' || messages.length ? 'semantic' : 'native', message: messages.map(visibleText).filter(Boolean).join(' ') || el.validationMessage || 'Required value missing or rejected.' });
   }
-  for (const el of doc.querySelectorAll('[role=alert],.field-error,.validation-error,.error-message,[data-error]')) {
+  for (const el of doc.querySelectorAll(VALIDATION_MESSAGES)) {
     if (!isVisible(el) || owned.has(el) || !visibleText(el) || !isErrorMessage(el)) continue;
     const container = el.closest('.form-group,.field,.form-field,fieldset,[data-field]');
     const candidates = container ? fields.filter(field => container.contains(field.element)) : [];

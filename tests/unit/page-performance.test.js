@@ -60,6 +60,37 @@ test('decorative transforms of a container with controls stay cheap but hiding i
   assert.equal(subscription.evidence().eligible, false);
 });
 
+for (const attribute of ['class="error-message"', 'data-error']) {
+  test(`validation messages with ${attribute} notify the workflow on insertion and text edits`, async t => {
+    const { window } = new JSDOM('<div class="form-group"><input id="name" value="Applicant"></div>');
+    const doc = window.document;
+    const changes = [];
+    const subscription = observeJobPage(doc, change => changes.push(change), { workflow: true });
+    t.after(() => { subscription.disconnect(); window.close(); });
+    doc.querySelector('.form-group').insertAdjacentHTML('beforeend', `<span ${attribute}><b>Name rejected</b></span>`);
+    await flush();
+    assert.ok(changes.some(change => change.validation));
+
+    changes.length = 0;
+    doc.querySelector('b').firstChild.data = 'Enter your full legal name';
+    await flush();
+    assert.ok(changes.some(change => change.validation));
+  });
+}
+
+test('validation notices an existing message gaining or losing data-error', async t => {
+  const { window } = new JSDOM('<span>Name rejected</span>');
+  const changes = [];
+  const subscription = observeJobPage(window.document, change => changes.push(change), { workflow: true });
+  t.after(() => { subscription.disconnect(); window.close(); });
+  const message = window.document.querySelector('span');
+  message.setAttribute('data-error', '');
+  await flush();
+  message.removeAttribute('data-error');
+  await flush();
+  assert.deepEqual(changes.map(change => change.validation), [true, true]);
+});
+
 test('panel and agent share discovery and ignore unrelated feed changes', async t => {
   const { window } = new JSDOM('<main><div id="player"><button>Play</button></div></main>');
   const doc = window.document;

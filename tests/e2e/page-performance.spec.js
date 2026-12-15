@@ -103,12 +103,15 @@ test('a large form and replaced frame documents retain independent counts', asyn
 });
 
 test('single-field workflow stays responsive during native step review', async ({ page }) => {
-  await instrument(page, '<main><h2>My Information</h2><label for="city">City</label><input id="city" required>' +
+  await instrument(page, '<main><h2>My Information</h2><div class="form-group"><label for="city">City</label><input id="city" required></div>' +
     '<button data-automation-id="bottom-navigation-next-button">Next</button></main><aside>' + '<span></span>'.repeat(1000) + '</aside>', `
     import { createApplicationEngine } from './src/core/application.js';
     import { saveSettings } from './src/core/storage.js';
     saveSettings({ autoContinue: false });
-    window.engine = createApplicationEngine({ answer: async fields => ({ answers: fields.map(f => ({fieldId:f.fieldId, value:'Applicant'})) }) });
+    window.engine = createApplicationEngine({
+      answer: async fields => ({ answers: fields.map(f => ({fieldId:f.fieldId, value:'Applicant'})) }),
+      onChange: ({ results }) => { window.cityResult = results.get('city'); },
+    });
   `, 'synthetic.myworkdayjobs.com');
   const result = await page.evaluate(async () => {
     await engine.initialize();
@@ -127,5 +130,10 @@ test('single-field workflow stays responsive during native step review', async (
   });
   await page.waitForTimeout(1700);
   expect(await page.evaluate(() => stats)).toMatchObject({ walks: 0, scans: 0, classifications: 0 });
+  expect(await page.evaluate(() => cityResult?.status)).toBe('verified');
+  await page.locator('.form-group').evaluate(el => {
+    el.insertAdjacentHTML('beforeend', '<span data-error>Enter a valid city.</span>');
+  });
+  await expect.poll(() => page.evaluate(() => cityResult)).toMatchObject({ status: 'failed', error: 'Enter a valid city.' });
   await page.evaluate(() => engine.destroy());
 });

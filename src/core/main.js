@@ -137,7 +137,10 @@ export function bootstrap({ isPageDisabled = () => false } = {}) {
     cancelReconciliation = () => { stopped = true; };
     scheduleReconciliation = schedule;
     pageObserver?.disconnect();
-    pageObserver = observeJobPage(document, schedule, { passive: () => !mounted && !manuallyActivated() });
+    pageObserver = observeJobPage(document, schedule, {
+      passive: () => !mounted && !manuallyActivated(),
+      trackJobContext: () => mounted,
+    });
     unsubscribePageNavigation?.();
     unsubscribePageNavigation = platform.navigation.onChange(schedule);
     reconcile();
