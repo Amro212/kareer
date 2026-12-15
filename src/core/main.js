@@ -3,7 +3,7 @@ import { initializeStorage, resetAll } from './storage.js';
 import { platform, getHostName } from './platform.js';
 import { logger } from './debug.js';
 import { mountUI, unmountUI, syncJobContext, toggleUIVisibility, exportUserBackup } from './ui.js';
-import { captureJob, detectJobPage } from './jobs.js';
+import { captureJob, detectJobPage, manuallyActivated } from './jobs.js';
 import { restoreSession } from './sessions.js';
 import { observeJobPage } from './jobObserver.js';
 import { accessibleRoots } from './domRoots.js';
@@ -74,15 +74,19 @@ export function bootstrap({ isPageDisabled = () => false } = {}) {
     let reconciliation = 0;
     let stopped = false;
     let lastEvidence = '';
+    let mounted = false;
+    let contextDirty = true;
+    let currentJob;
     const reconcile = async () => {
       if (stopped) return;
       if (isPageDisabled()) { removePanel('Kareer is disabled on this page.'); return; }
       const token = ++reconciliation;
       const url = document.location.href;
-      let evidence = detectJobPage();
+      let evidence = pageObserver.evidence();
       if (!evidence.eligible) {
         const session = await restoreSession(url).catch(() => null);
-        evidence = detectJobPage(document, Boolean(session));
+        if (stopped || token !== reconciliation || document.location.href !== url) return;
+        if (session) evidence = detectJobPage(document, true);
       }
       if (!evidence.eligible && platform.capabilities.crossFrame) {
         const iframes = accessibleRoots(document).flatMap(root => [...root.querySelectorAll('iframe')]).filter(isVisible);
@@ -97,25 +101,32 @@ export function bootstrap({ isPageDisabled = () => false } = {}) {
       if (stopped || token !== reconciliation || document.location.href !== url) return;
       if (isPageDisabled()) { removePanel('Kareer is disabled on this page.'); return; }
       // A user can activate the panel while a frame/session lookup is pending.
-      const currentEvidence = detectJobPage();
-      if (currentEvidence.eligible) evidence = currentEvidence;
+      if (manuallyActivated()) evidence = detectJobPage();
       const signature = JSON.stringify(evidence);
       if (signature !== lastEvidence) {
         lastEvidence = signature;
         logger.info('Page detection', evidence);
       }
       if (!evidence.eligible) {
-        removePanel();
+        if (mounted || document.getElementById(UI_IDS.CONTAINER)) removePanel();
+        mounted = false;
+        currentJob = null;
         return;
       }
+      if (mounted && !contextDirty && document.getElementById(UI_IDS.CONTAINER)) return;
+      contextDirty = false;
+      mounted = true;
       const job = captureJob();
+      currentJob = job;
       mountUI();
       syncJobContext(job);
       job.pendingHydration?.then(() => {
-        if (!stopped && (document.location.href === job.applicationUrl || document.location.href === job.listingUrl)) syncJobContext(job);
+        if (!stopped && currentJob === job && (document.location.href === job.applicationUrl || document.location.href === job.listingUrl)) syncJobContext(job);
       });
     };
-    const schedule = () => {
+    const schedule = (change) => {
+      reconciliation++;
+      if (change?.context || change?.kind) contextDirty = true;
       // Continuous hydration must not postpone detection indefinitely.
       if (pageTimer) return;
       pageTimer = setTimeout(() => { pageTimer = null; void reconcile(); }, 250);
@@ -126,7 +137,7 @@ export function bootstrap({ isPageDisabled = () => false } = {}) {
     cancelReconciliation = () => { stopped = true; };
     scheduleReconciliation = schedule;
     pageObserver?.disconnect();
-    pageObserver = observeJobPage(document, schedule);
+    pageObserver = observeJobPage(document, schedule, { passive: () => !mounted && !manuallyActivated() });
     unsubscribePageNavigation?.();
     unsubscribePageNavigation = platform.navigation.onChange(schedule);
     reconcile();
