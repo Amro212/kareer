@@ -39,10 +39,15 @@ export function activateJobPage(doc = document) {
   manualPages.set(doc, doc.location?.href || '');
 }
 
+export function manuallyActivated(doc = document) {
+  if (manualPages.get(doc) === (doc.location?.href || '')) return true;
+  manualPages.delete(doc);
+  return false;
+}
+
 export function detectJobPage(doc = document, hasRestorableSession = false) {
   const url = doc.location?.href || '';
-  if (manualPages.get(doc) === url) return { eligible: true, reasons: ['manual-activation'] };
-  manualPages.delete(doc);
+  if (manuallyActivated(doc)) return { eligible: true, reasons: ['manual-activation'] };
   const captured = capturedJobs.get(doc)?.job;
   const continuity = hasRestorableSession || Boolean(captured && (captured.listingUrl === url || captured.applicationUrl === url));
   return jobPageEvidence(doc, { continuity, stepHeading: APPLICATION_STEP_HEADING });

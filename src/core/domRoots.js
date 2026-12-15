@@ -9,8 +9,24 @@ export function isKareerElement(element) {
   return false;
 }
 
+// The observer maintains these sets for live documents. Detached captures,
+// parser documents and standalone scanner callers still discover roots locally.
+export const observedShadows = new WeakMap();
+
 /** Only open roots are accessible. Never inspect Kareer's own panel. */
 export function accessibleRoots(root) {
+  const shadows = observedShadows.get(root?.ownerDocument || root);
+  if (shadows && (root.nodeType === 9 || root.isConnected)) {
+    const roots = [root];
+    for (const shadow of shadows) {
+      if (!shadow.host.isConnected || shadow === root || shadow.ownerDocument !== (root.ownerDocument || root)) continue;
+      if (root.nodeType === 9) { roots.push(shadow); continue; }
+      for (let host = shadow.host; host; host = host.getRootNode().host) {
+        if (root.contains(host)) { roots.push(shadow); break; }
+      }
+    }
+    return roots;
+  }
   const roots = [];
   const visit = current => {
     roots.push(current);
