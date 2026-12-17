@@ -3,7 +3,6 @@ import { MSG } from '../shared/protocol.js';
 import { decodeMaterial } from '../shared/binary.js';
 import { scanFormFields } from '../../../core/fields/scanner.js';
 import { createFieldAgent } from '../../../core/agent.js';
-import { detectJobPage } from '../../../core/jobs.js';
 import { observeJobPage } from '../../../core/jobObserver.js';
 
 /**
@@ -11,13 +10,16 @@ import { observeJobPage } from '../../../core/jobObserver.js';
  * so the panel can tell "no fields on this page" apart from "the fields live in a
  * cross-origin iframe", and it executes scan/fill commands the panel routes here.
  */
-const ANNOUNCE_DEBOUNCE_MS = 800;
+const ANNOUNCE_DELAY_MS = 250;
 
 export function startAgent({ isTopFrame, disabled }) {
   const fieldAgent = createFieldAgent();
   let timer = null;
   let lastCount = -1;
-  let lastEvidence = '';
+  let lastEvidence;
+  let lastUrl;
+  let dirty = true;
+  let stopped = false;
 
   function countFields() {
     try {
@@ -27,51 +29,61 @@ export function startAgent({ isTopFrame, disabled }) {
     }
   }
 
-  function announce({ force = false } = {}) {
-    if (disabled()) return;
-    const fieldCount = countFields();
-    const applicationEvidence = detectJobPage(document);
-    const signature = JSON.stringify(applicationEvidence);
-    // Re-announce on an unchanged count only when the registry may have expired.
-    if (!force && fieldCount === lastCount && fieldCount === 0 && signature === lastEvidence) return;
+  function announce({ force = false, heartbeat = false } = {}) {
+    if (stopped || disabled()) return;
+    const url = window.location.href;
+    const cached = heartbeat && url === lastUrl;
+    const fieldCount = cached || (!dirty && url === lastUrl) ? lastCount : countFields();
+    const applicationEvidence = cached ? lastEvidence : observer.evidence();
+    if (!cached) dirty = false;
+    if (!force && fieldCount === lastCount && url === lastUrl && applicationEvidence.eligible === lastEvidence?.eligible) return;
     lastCount = fieldCount;
-    lastEvidence = signature;
+    lastEvidence = applicationEvidence;
+    lastUrl = url;
     api.runtime.sendMessage(
-      { type: MSG.FRAME_ANNOUNCE, url: window.location.href, fieldCount, isTop: isTopFrame, applicationEvidence },
+      { type: MSG.FRAME_ANNOUNCE, url, fieldCount, isTop: isTopFrame, applicationEvidence },
       () => void api.runtime.lastError,
     );
   }
 
-  function scheduleAnnounce() {
-    clearTimeout(timer);
-    timer = setTimeout(() => announce(), ANNOUNCE_DEBOUNCE_MS);
+  function scheduleAnnounce(change) {
+    dirty ||= change.fields;
+    if (!timer) timer = setTimeout(() => { timer = null; announce(); }, ANNOUNCE_DELAY_MS);
   }
 
   const onCommand = (message, _sender, sendResponse) => {
     if (message?.type !== MSG.FRAME_COMMAND) return;
     if (disabled()) { sendResponse({ error: 'Kareer is disabled on this page.' }); return; }
-    // Re-announce alongside work so a long-lived frame never goes stale.
-    announce({ force: true });
     const command = message.command?.materials ? { ...message.command, materials: Object.fromEntries(Object.entries(message.command.materials).map(([kind, record]) => [kind, decodeMaterial(record)])) } : message.command;
     Promise.resolve(fieldAgent.handle(command))
-      .then(sendResponse)
+      .then(result => {
+        if (!stopped && !disabled() && typeof result?.fieldCount === 'number') {
+          lastCount = result.fieldCount;
+          announce({ force: true, heartbeat: true });
+        }
+        sendResponse(result);
+      })
       .catch((err) => sendResponse({ error: err?.message || String(err) }));
     return true;
   };
   api.runtime.onMessage.addListener(onCommand);
 
+  const observer = observeJobPage(document, scheduleAnnounce,
+    { passive: () => isTopFrame && !lastEvidence?.eligible });
+  const onPageShow = event => { if (event.persisted) announce({ force: true }); };
+  window.addEventListener('pageshow', onPageShow);
   announce({ force: true });
 
-  const observer = observeJobPage(document, scheduleAnnounce);
-
   // The registry expires entries after a minute of silence.
-  const heartbeat = setInterval(() => announce({ force: true }), 30000);
+  const heartbeat = setInterval(() => announce({ force: true, heartbeat: true }), 30000);
 
   return {
     announce,
     stop: () => {
+      stopped = true;
       clearTimeout(timer);
       clearInterval(heartbeat);
+      window.removeEventListener('pageshow', onPageShow);
       observer.disconnect();
       api.runtime.onMessage.removeListener(onCommand);
       void fieldAgent.handle({ action: 'cancel' });

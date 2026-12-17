@@ -17,38 +17,54 @@ import { platform } from './platform.js';
 import { snapshotMaterials, applyGeneratedMaterials, materialKind } from './materials.js';
 import { detectAdapter } from './adapters/index.js';
 import { isKareerElement } from './domRoots.js';
+import { observeJobPage } from './jobObserver.js';
 import { logger } from './debug.js';
 import { applyRemoteResumeUploads, embeddedApplicationStates, remoteFieldId, collectRemoteValidation } from './remote.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const scanPageFields = () => scanAllFields().filter(f => (isVisible(f.element) || f.type === 'file' && isVisible(f.element.parentElement)) && !f.element.closest('[role=listbox],.select__menu')).map(f => ({ ...f, label: workflowLabel(f) }));
-const scanFormFields = () => scanPageFields().filter(f => !f.element.disabled && !f.element.readOnly);
+const editable = fields => fields.filter(f => !f.element.disabled && !f.element.readOnly);
+const scanFormFields = () => editable(scanPageFields());
 const unfilled = field => field.hasExistingValue ? false : field.type === 'checkbox' && !field.widget ? !field.element.checked : !String(field.currentValue ?? '').trim();
 const empty = field => detectAdapter().needsFill?.(field, getProfile()) ?? unfilled(field);
 const shouldFill = field => detectAdapter().needsFill?.(field, getProfile()) ?? (getSettings().overwriteExisting || empty(field));
 const runnable = new Set(['running', 'captcha', 'waiting', 'submitting']);
 
 export function createApplicationEngine({ answer = generateAutofillAnswers, onChange = () => {}, settleMs = 180, transitionMs = 1200, navigationTimeoutMs = transitionMs === 0 ? 0 : 10000, submitCountdownMs = 5000 } = {}) {
-  let session = null, busy = false, generation = 0, timer = null, observer = null, interval = null, cancelDelay = null, unsubscribeNavigation = null, disposed = false;
+  let session = null, busy = false, generation = 0, timer = null, observer = null, reviewTimer = null, cancelDelay = null, unsubscribeNavigation = null, disposed = false;
+  let wake = null;
   const delay = ms => new Promise(resolve => {
     let t = null;
     cancelDelay = () => { clearTimeout(t); cancelDelay = null; resolve(); };
     t = setTimeout(() => { cancelDelay = null; resolve(); }, ms);
   });
   const results = new Map();
+  // Never interrupt countdowns or actuator delays. Only observation waits
+  // may finish early, and every wakeup goes through the live guards again.
+  async function waitForChange(deadline, stableAt = 0) {
+    const now = Date.now();
+    const timeout = Math.max(1, Math.min(deadline - now, stableAt > now ? stableAt - now : 250));
+    const pending = delay(timeout);
+    const interrupt = cancelDelay;
+    wake = interrupt;
+    await pending;
+    if (wake === interrupt) wake = null;
+  }
   let runMaterials = {};
   let pendingJob = null;
   let lastEmission = '';
   let lastObservationLog = '';
   let inactivePage = null, unsubscribeEdits = null, externalFillActive = false;
-  function inactiveSnapshot() {
-    const fields = scanPageFields();
+  function inactiveSnapshot(fields = scanPageFields()) {
     return { sessionId: session.id, observation: observePage(fields),
-      fields, errors: inspectValidation(fields) };
+      fields, errors: inspectValidation(fields), values: fields.map(f => controlState(f.element)) };
   }
-  function reconcileInactivePage() {
+  function controlState(el) {
+    return el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value;
+  }
+  function reconcileInactivePage(fields) {
     if (!session || session.active || session.frameOwner || disposed || externalFillActive) return;
-    const current = inactiveSnapshot();
+    const current = inactiveSnapshot(fields);
     const previous = inactivePage;
     inactivePage = current;
     if (!previous || previous.sessionId !== session.id) return;
@@ -124,9 +140,9 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     }
     saveSession(session);
   }
-  function checkPage(snapshot, token, stage, fieldId) {
+  function checkPage(snapshot, token, stage, fieldId, fields) {
     if (!guard(token)) return false;
-    const current = observePage(scanPageFields());
+    const current = observePage(fields || scanPageFields());
     const change = comparePages(snapshot, current);
     const detail = {
       stage, fieldId, change, urlChanged: snapshot.url !== current.url,
@@ -156,7 +172,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       if (!guard(token)) return false;
       const fields = scanPageFields();
       const change = comparePages(snapshot, observePage(fields));
-      if (change === 'changed') return checkPage(snapshot, token, stage, fieldId);
+      if (change === 'changed') return checkPage(snapshot, token, stage, fieldId, fields);
       const state = JSON.stringify(fields.map(f => [f.id, questionIdentity(f), f.element.disabled, f.element.readOnly]));
       if (state !== previous) { previous = state; stableSince = Date.now(); }
       loading = Array.from(document.querySelectorAll('[aria-busy="true"]')).some(node => isVisible(node) && fields.some(field => node.contains(field.element)));
@@ -170,9 +186,10 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       // Disabled controls present at the start are not pending actions, including
       // remembered consent questions. Newly disabled dependencies still settle.
       disabledFields = fields.filter(f => f.element.disabled && !snapshot.fields.find(old => old.id === f.id)?.disabled);
-      if (change === 'same' && !loading && !disabledFields.length && Date.now() - stableSince >= Math.min(settleMs, 200)) return checkPage(snapshot, token, stage, fieldId);
+      const stableAt = stableSince + Math.min(settleMs, 200);
+      if (change === 'same' && !loading && !disabledFields.length && Date.now() >= stableAt) return true;
       if (Date.now() >= deadline) break;
-      await delay(Math.min(50, Math.max(1, deadline - Date.now())));
+      await waitForChange(deadline, stableAt);
     } while (true);
     if (checkPage(snapshot, token, stage, fieldId)) {
       const cause = disabledFields.length ? `These fields became disabled: ${disabledFields.map(f => f.label || f.id).join(', ')}.`
@@ -197,7 +214,8 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     const state = JSON.stringify([session, busy, [...results]]);
     if (state === lastEmission) return;
     lastEmission = state;
-    onChange({ session, busy, results, classification: classifyPage() });
+    updateReviewTimer();
+    onChange({ session, busy, results, get classification() { return classifyPage(); } });
   }
   function status(value, reason) {
     if (session.status === value && session.reason === reason) return;
@@ -238,8 +256,9 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         if (afterClick && token === generation && ['review', 'confirmation'].includes(session.status)) completeStep();
         return 'stopped';
       }
-      const fields = scanFormFields();
-      const current = observePage(scanPageFields());
+      const pageFields = scanPageFields();
+      const fields = editable(pageFields);
+      const current = observePage(pageFields);
       const state = JSON.stringify(current);
       if (state !== lastSignature) { lastSignature = state; stableSince = Date.now(); }
       const marker = platform.navigation.marker();
@@ -262,7 +281,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         }
       }
       if (Date.now() >= deadline) break;
-      await delay(Math.min(100, Math.max(1, deadline - Date.now())));
+      await waitForChange(deadline, stableSince + stableMs);
     } while (true);
     logger.warn(`Navigation wait timed out: buttonDisabled=${isDisabled(findContinue())}, path=${window.location.pathname}`);
     return 'timeout';
@@ -386,7 +405,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         status('confirmation', next.reason);
         return true;
       }
-      await delay(Math.min(100, Math.max(1, deadline - Date.now())));
+      await waitForChange(deadline);
     } while (Date.now() < deadline);
     const fields = scanFormFields();
     const remoteErrors = await collectRemoteValidation(results.keys()).catch(() => []);
@@ -399,8 +418,9 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
   async function applyAnswers(fields, answers, token, signature, credits) {
     const byId = new Map(answers.map(a => [a.fieldId, a]));
     for (const original of fields) {
-      if (!checkPage(signature, token, 'before field action', original.id)) return false;
-      const currentFields = scanFormFields();
+      const pageFields = scanPageFields();
+      if (!checkPage(signature, token, 'before field action', original.id, pageFields)) return false;
+      const currentFields = editable(pageFields);
       const field = currentFields.find(f => f.id === original.id && f.label === original.label && f.type === original.type);
       let entry = byId.get(original.id);
       if (field?.ats?.record) {
@@ -698,7 +718,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
           await rejectEmbedded(next.errors);
           throw new Error('Embedded navigation rejected by validation. Review manually.');
         }
-        await delay(Math.min(100,Math.max(1,deadline-Date.now())));
+        await waitForChange(deadline);
       } while (Date.now()<deadline);
       if (!next || next.signature===before.signature && next.pageType===before.pageType && next.url===before.url) throw new Error('Embedded navigation did not reach a new step. Check manually.');
       completeStep();session.currentStep='';state=next;
@@ -706,6 +726,44 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     if (current()) status('paused','Embedded workflow limit reached. Continue manually.');
     return true;
   }
+  function schedule() {
+    if (disposed || externalFillActive) return;
+    if (busy) { wake?.(); return; }
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (disposed || busy || externalFillActive || !session) return;
+      if (session.stepReview && !session.frameOwner) {
+        const fields = scanPageFields();
+        const previous = session.steps[session.currentStep]?.observation;
+        if (!previous || comparePages(previous, observePage(fields), true) !== 'changed') {
+          reconcileInactivePage(fields);
+          return;
+        }
+        logger.info('Detected step advancement via native on-page Continue action. Resuming autofill.');
+        completeStep();
+        session.stepReview = false;
+        session.active = true;
+        session.currentStep = '';
+        status('running', 'Advancing to next step.');
+      }
+      void tick();
+    }, 300);
+  }
+
+  function updateReviewTimer() {
+    clearTimeout(reviewTimer);
+    if (!observer || disposed || busy || !session || externalFillActive || session.frameOwner) return;
+    if (!session.stepReview && session.status !== 'review' && !session.active) return;
+    reviewTimer = setTimeout(() => {
+      if (disposed || busy) return;
+      // Programmatic value writes can bypass both input and mutation events.
+      if (session.active || inactivePage && (inactivePage.observation.url !== document.location.href ||
+        inactivePage.fields.some(({ element }, i) => !element.isConnected || controlState(element) !== inactivePage.values[i]))) schedule();
+      updateReviewTimer();
+    }, 1500);
+  }
+
   async function tick() {
     if (busy) return;
     if (!session?.active) { reconcileInactivePage(); return; }
@@ -740,13 +798,14 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         if (!getSettings().autofillEnabled) { status('paused', 'AI Autofill is disabled in Settings.'); return; }
         const page = classifyPage();
         if (page.type !== 'application') { status('paused', page.reason); return; }
-        const fields = scanFormFields();
-        let signature = observePage(scanPageFields());
+        const pageFields = scanPageFields();
+        const fields = editable(pageFields);
+        let signature = observePage(pageFields);
         session.currentUrl = window.location.href;
         session.pendingUrl = '';
         let step = session.steps[session.currentStep];
         if (!step || comparePages(step.observation, signature) !== 'same') {
-          session.currentStep = pageSignature(scanPageFields());
+          session.currentStep = pageSignature(pageFields);
           step = session.steps[session.currentStep];
           // A shared page heading must not reuse answers or retry state from another form.
           if (step && comparePages(step.observation, signature) !== 'same') {
@@ -772,10 +831,12 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
           await detectAdapter().prepareSections?.(document, getProfile(), { session, isCurrent: () => guard(token) });
           await detectAdapter().prepareFields?.(document, getProfile(), { overwrite: getSettings().overwriteExisting, isCurrent: () => guard(token) });
           if (!guard(token)) return;
-          signature = observePage(scanPageFields());
+          const prepared = scanPageFields();
+          signature = observePage(prepared);
           step.observation = signature;
-          for (const field of scanFormFields()) step.questions[field.id] = questionIdentity(field);
-          const targets = scanFormFields().filter(f => f.type !== 'file' && shouldFill(f) && !runMaterials[materialKind(f)]);
+          const available = editable(prepared);
+          for (const field of available) step.questions[field.id] = questionIdentity(field);
+          const targets = available.filter(f => f.type !== 'file' && shouldFill(f) && !runMaterials[materialKind(f)]);
           const missing = [];
           for (const field of targets) {
             const cached = recallAnswer(session, field);
@@ -955,12 +1016,15 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
     setExternalFillActive(active) {
       externalFillActive = active;
       inactivePage = active || !session ? null : inactiveSnapshot();
+      updateReviewTimer();
     },
     get session() { return session; },
     ensureSession(job) { if (!session) { session = createSession(job || captureJob()); emit(); } return session; },
     get busy() { return busy; },
     get stepReview() { return Boolean(session?.stepReview); },
     async initialize() {
+      if (disposed || observer) return;
+      observer = observeJobPage(document, schedule, { workflow: true });
       const restored = await restoreSession();
       if (disposed) return;
       session ||= restored;
@@ -1000,29 +1064,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       if (pendingJob) updateJob(pendingJob);
       if (session && !session.active) inactivePage = inactiveSnapshot();
       emit();
-      const checkNativeStepAdvance = () => {
-        if (!session || !session.stepReview) return;
-        const currentFields = scanPageFields();
-        const currentObservation = observePage(currentFields);
-        const stepObs = session.steps[session.currentStep]?.observation;
-        if (stepObs && comparePages(stepObs, currentObservation, true) === 'changed') {
-          logger.info('Detected step advancement via native on-page Continue action. Resuming autofill.');
-          completeStep();
-          session.stepReview = false;
-          session.active = true;
-          session.currentStep = '';
-          status('running', 'Advancing to next step.');
-        }
-      };
-      const schedule = () => {
-        checkNativeStepAdvance();
-        clearTimeout(timer);
-        timer = setTimeout(() => void tick(), 300);
-      };
-      observer = new MutationObserver(mutations => {
-        if (mutations.some(m => !m.target.closest?.('#kareer-root,#kareer-inline-rewrite'))) schedule();
-      });
-      observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+      updateReviewTimer();
       const edited = event => { if (!isKareerElement(event.target)) schedule(); };
       document.addEventListener('input', edited, true);
       document.addEventListener('change', edited, true);
@@ -1030,14 +1072,11 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
         document.removeEventListener('input', edited, true);
         document.removeEventListener('change', edited, true);
       };
-      // A single-page step change may mutate little; the navigation event is the
-      // reliable trigger. The interval stays as a safety net.
       unsubscribeNavigation = platform.navigation.onChange(marker => {
         logger.info(`Navigation ${marker.kind} in frame ${marker.frameId}: ${marker.url}`);
         schedule();
       });
-      interval = setInterval(() => void tick(), 1500);
-      await tick();
+      if (session?.active) await tick();
     },
     updateJob,
     async start(job) {
@@ -1143,6 +1182,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       generation++;
       if (session?.frameOwner) void platform.frames.command(session.frameOwner.frameId,{action:'cancel'}).catch(()=>{});
       clearTimeout(timer);
+      timer = null;
       cancelDelay?.();
       busy = false;
       if (userInitiated && session) status('paused', reason);
@@ -1152,7 +1192,7 @@ export function createApplicationEngine({ answer = generateAutofillAnswers, onCh
       disposed = true; pendingJob = null; generation++;
       if (pauseReason && session?.active) status('paused', pauseReason);
       if (session?.frameOwner) void platform.frames.command(session.frameOwner.frameId,{action:'cancel'}).catch(()=>{});
-      clearTimeout(timer); cancelDelay?.(); clearInterval(interval); observer?.disconnect(); unsubscribeNavigation?.(); unsubscribeEdits?.();
+      clearTimeout(timer); cancelDelay?.(); clearTimeout(reviewTimer); observer?.disconnect(); unsubscribeNavigation?.(); unsubscribeEdits?.();
     },
   };
 }

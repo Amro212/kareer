@@ -58,6 +58,39 @@ for (const placement of ['head', 'body']) {
   });
 }
 
+for (const [container, markup] of [
+  ['.posting-page .content', '<div class="posting-page"><div class="content"></div></div>'],
+  ['article', '<article></article>'],
+  ['main', '<main></main>'],
+]) {
+  test(`hydrating a mounted ${container} refreshes the job description`, async ({ kr }) => {
+    const page = await kr.context.newPage();
+    const metadata = '<script type="application/ld+json">{"@type":"JobPosting","title":"Engineer"}</script>';
+    await page.route('**/hydrating-description', route => route.fulfill({ contentType: 'text/html', body: metadata + markup }));
+    await page.goto(kr.fixtureUrl('hydrating-description'));
+    await expect.poll(async () => (await kr.readStorage('kr:job'))?.description).toBe('');
+
+    await page.locator(container).evaluate(el => el.insertAdjacentHTML('beforeend', '<p>Build resilient services.</p>'));
+    await expect.poll(async () => (await kr.readStorage('kr:job'))?.description).toBe('Build resilient services.');
+    const [id] = await kr.readStorage('kr:sessions');
+    await expect.poll(async () => (await kr.readStorage(`kr:sessions:${id}`))?.job.description).toBe('Build resilient services.');
+  });
+}
+
+test('hydrating a mounted posting location refreshes the work country', async ({ kr }) => {
+  const page = await kr.context.newPage();
+  const metadata = '<script type="application/ld+json">{"@type":"JobPosting","title":"Engineer"}</script>';
+  const location = '<div class="posting-categories"><span class="location">Remote</span></div>';
+  await page.route('**/hydrating-location', route => route.fulfill({ contentType: 'text/html', body: metadata + location }));
+  await page.goto(kr.fixtureUrl('hydrating-location'));
+  await expect.poll(async () => (await kr.readStorage('kr:job'))?.location).toBe('Remote');
+
+  await page.locator('.posting-categories .location').evaluate(el => { el.firstChild.data = 'Toronto, Ontario'; });
+  await expect.poll(async () => (await kr.readStorage('kr:job'))?.workCountry).toBe('Canada');
+  const [id] = await kr.readStorage('kr:sessions');
+  await expect.poll(async () => (await kr.readStorage(`kr:sessions:${id}`))?.job.workCountry).toBe('Canada');
+});
+
 for (const [file, host, company] of [['ashby-sift-2026-10-02-captured.html', ASHBY_HOST, 'Sift'], ['greenhouse-reddit-2026-10-02-captured.html', GREENHOUSE_HOST, 'Reddit']]) {
   test(`captures ${company} job location automatically from the reported live page`, async ({ kr }) => {
     const page = await kr.context.newPage();

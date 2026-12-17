@@ -11,7 +11,7 @@ const APPLICATION_CONTACT_HEADING = /^application\s*[·:—-]\s*(?:contact|perso
 const APPLICATION_UPLOAD_ACTION = /\b(?:upload|attach|choose|browse)\b.*\b(?:resume|curriculum vitae|cv|cover letter)\b/i;
 const FORM_SCOPE = 'form,[role="form"]';
 
-export function findJobPosting(doc) {
+export function findJobPosting(doc, roots = accessibleRoots(doc)) {
   const visit = value => {
     if (!value || typeof value !== 'object') return null;
     if ([value['@type']].flat().includes('JobPosting')) return value;
@@ -21,15 +21,11 @@ export function findJobPosting(doc) {
     }
     return null;
   };
-  for (const root of accessibleRoots(doc)) for (const script of root.querySelectorAll('script[type="application/ld+json"]')) {
+  for (const root of roots) for (const script of root.querySelectorAll('script[type="application/ld+json"]')) {
     if (isKareerElement(script)) continue;
     try { const posting = visit(JSON.parse(script.textContent)); if (posting) return posting; } catch { /* Unrelated malformed metadata. */ }
   }
   return null;
-}
-
-function visible(element) {
-  return !isKareerElement(element) && isVisible(element);
 }
 
 function associatedForm(element) {
@@ -66,18 +62,23 @@ export function jobPageEvidence(doc, { continuity = false, stepHeading = null, a
   const loc = doc.location || doc.defaultView?.location || {hostname:'',href:''};
   const adapter = detectAdapter(loc, doc);
   if (!applicationOnly && adapter.id !== 'generic') return yes('ats-adapter');
-  if (!applicationOnly && findJobPosting(doc)) return yes('job-posting-schema');
   const roots = accessibleRoots(doc);
-  const all = selector => roots.flatMap(root => [...root.querySelectorAll(selector)]).filter(visible);
+  if (!applicationOnly && findJobPosting(doc, roots)) return yes('job-posting-schema');
+  const styles = new WeakMap();
+  const visible = element => !isKareerElement(element) && isVisible(element, styles);
+  const candidates = selector => roots.flatMap(root => [...root.querySelectorAll(selector)]);
+  const all = selector => candidates(selector).filter(visible);
   const headingElements = all(JOB_HEADINGS);
   const headings = headingElements.map(el => el.textContent.trim());
   const titles = [doc.title || '', ...headings];
   if (continuity && headings.some(text => stepHeading?.test(text))) return yes('application-continuity');
-  const controls = all(`${FORM_CONTROLS},button,[role="button"]`).filter(el =>
+  const buttons = candidates('button,[role="button"],input[type="submit"]');
+  const controls = [...candidates(FORM_CONTROLS), ...buttons.filter(el =>
+    !el.matches(FORM_CONTROLS) && APPLICATION_UPLOAD_ACTION.test(controlLabel(el)))].filter(el =>
     !el.matches('input[type="hidden"],input[type="search"],input[type="submit"],input[type="button"],input[type="reset"]') &&
     !el.closest('header,nav,footer,[role="navigation"]') &&
     !isUtilityForm(el) &&
-    (!el.matches('button,[role="button"]') || el.matches(FORM_CONTROLS) || APPLICATION_UPLOAD_ACTION.test(controlLabel(el))));
+    visible(el));
   const recognizedUpload = applicationOnly && adapter.id === 'workday' && roots.some(root =>
     [...root.querySelectorAll('input[type="file"]')].some(el => !visible(el) && visible(el.parentElement) && adapter.fieldMetadata(el)?.ats?.canonicalKey === 'resume'));
   if (applicationOnly && !controls.length && !recognizedUpload) return no;
@@ -110,7 +111,8 @@ export function jobPageEvidence(doc, { continuity = false, stepHeading = null, a
   const employerApply = titles.some(text => /^apply to\s+\S/i.test(text));
   const jobUrl = JOB_PATH.test(`${loc.hostname || ''}${loc.pathname || ''}`);
   const roleAndCompanyTitle = /^easy apply\s*[-|:]\s*.+\s[-|:]\s*.+/i.test(doc.title || '');
-  const submitApplication = all('button,[role="button"],input[type="submit"]').some(el => {
+  const submitApplication = groups.size && buttons.some(el => {
+    if (!visible(el)) return false;
     if (!/\b(?:submit|send|finish|complete) (?:my |your |the )?application\b/i.test(actionLabel(el))) return false;
     const scope = controlScope(el);
     const keys = groups.get(scope);
@@ -135,7 +137,8 @@ export function jobPageEvidence(doc, { continuity = false, stepHeading = null, a
     return no;
   }
   if (headings.some(text => /\bcareers?\b/i.test(text)) && jobUrl) return yes('career-page');
-  if (all('article,.job-description,[itemprop="description"]').length && all('a,button').some(el => /^apply(?: now| for (?:this )?(?:job|position))?$/i.test(el.textContent.trim()))) return yes('listing-apply-control');
+  if (candidates('a,button').some(el => /^apply(?: now| for (?:this )?(?:job|position))?$/i.test(el.textContent.trim()) && visible(el)) &&
+      candidates('article,.job-description,[itemprop="description"]').some(visible)) return yes('listing-apply-control');
   for (const frame of all('iframe')) {
     try {
       if (detectAdapter(new URL(frame.src, loc.href), null).id !== 'generic') return yes('embedded-ats');

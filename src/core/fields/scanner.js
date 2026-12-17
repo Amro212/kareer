@@ -79,10 +79,6 @@ function extractComboboxOptionsAndValue(el) {
   return { options, currentValue };
 }
 
-function collectCandidatesWithShadow(root) {
-  return accessibleRoots(root).flatMap(current => [...current.querySelectorAll(FORM_CONTROLS)]);
-}
-
 export function scanFormFields(root = document) {
   fieldCounter = 0;
   const detectedFields = [];
@@ -99,11 +95,12 @@ export function scanFormFields(root = document) {
     if (field.customInput) processedElements.add(field.customInput);
   };
   for (const field of adapter.choiceGroups?.(root, getProfile()) || []) addChoice(field);
-  for (const current of accessibleRoots(root)) {
+  const roots = accessibleRoots(root);
+  for (const current of roots) {
     for (const field of checkboxQuestions(current, adapter, processedElements)) addChoice(field);
   }
 
-  const allCandidates = collectCandidatesWithShadow(root);
+  const allCandidates = roots.flatMap(current => [...current.querySelectorAll(FORM_CONTROLS)]);
   const candidates = allCandidates.filter((el) => {
     if (isInsideCopilot(el)) return false;
     if (el.type === 'checkbox' && (!isPageVisible(el.parentElement) || el.closest('[role="listbox"]'))) return false;

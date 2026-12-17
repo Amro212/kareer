@@ -7,6 +7,10 @@ import { countryCode, countryNames, countryCodes } from './adapters/canonical.js
 import { jobPageEvidence, findJobPosting } from './jobDetection.js';
 import { matchesSession } from './sessions.js';
 
+export const JOB_DESCRIPTION = '[itemprop="description"],.job__description,.job-description,#job-description,.ashby-job-posting-description,.posting-page .content';
+export const JOB_DESCRIPTION_FALLBACK = 'article,main';
+export const JOB_LOCATION = '[itemprop="jobLocation"],.job__location,.job-location,.posting-categories .location,[data-automation-id="locations"],[data-testid="job-location"]';
+
 const JOB_HYDRATION_TIMEOUT_MS = 5000;
 const capturedJobs = new WeakMap();
 const APPLICATION_STEP_HEADING = /^(?:apply|job application|application(?:\s*[·:—-]\s*.+)?|application questions|my (?:information|experience|education)|personal (?:information|details)|contact (?:information|details)|education|work experience|voluntary disclosures|review(?: your)? application|final review|review and submit|application (?:submitted|received)|submission (?:confirmed|received)|thank you(?: for (?:your )?(?:interest|applying|application))?)$/i;
@@ -39,10 +43,15 @@ export function activateJobPage(doc = document) {
   manualPages.set(doc, doc.location?.href || '');
 }
 
+export function manuallyActivated(doc = document) {
+  if (manualPages.get(doc) === (doc.location?.href || '')) return true;
+  manualPages.delete(doc);
+  return false;
+}
+
 export function detectJobPage(doc = document, hasRestorableSession = false) {
   const url = doc.location?.href || '';
-  if (manualPages.get(doc) === url) return { eligible: true, reasons: ['manual-activation'] };
-  manualPages.delete(doc);
+  if (manuallyActivated(doc)) return { eligible: true, reasons: ['manual-activation'] };
   const captured = capturedJobs.get(doc)?.job;
   const continuity = hasRestorableSession || Boolean(captured && (captured.listingUrl === url || captured.applicationUrl === url));
   return jobPageEvidence(doc, { continuity, stepHeading: APPLICATION_STEP_HEADING });
@@ -143,7 +152,7 @@ export function captureJob(doc = document) {
   const company = posting?.hiringOrganization?.name || doc.querySelector('[itemprop=hiringOrganization], .ashby-job-posting-header a p, .posting-company, [data-testid="company-name"]')?.textContent?.trim() || logo?.getAttribute('alt')?.replace(/\s+Logo$/i, '') || '';
   const addresses = [posting?.jobLocation].flat().filter(Boolean).map(place => place.address).filter(Boolean);
   const locationHeading = Array.from(doc.querySelectorAll('.ashby-job-posting-left-pane h2, [data-automation-id="locations"] h2, main h2')).find(el => /^location$/i.test(el.textContent.trim()));
-  const locationElement = Array.from(doc.querySelectorAll('[itemprop="jobLocation"], .job__location, .job-location, .posting-categories .location, [data-automation-id="locations"], [data-testid="job-location"]')).find(el => !el.closest('form, .ashby-application-form-container'));
+  const locationElement = Array.from(doc.querySelectorAll(JOB_LOCATION)).find(el => !el.closest('form, .ashby-application-form-container'));
   const locations = addresses.map(address => typeof address === 'string' ? address : [address.addressLocality, address.addressRegion, countryName(address.addressCountry)].filter(Boolean).join(', '));
   const domLocation = locationElement?.textContent.trim() || locationHeading?.nextElementSibling?.textContent.trim() || '';
   if (domLocation && !locations.includes(domLocation)) locations.push(domLocation);
@@ -159,7 +168,7 @@ export function captureJob(doc = document) {
   const isLeverApply = isLever && /\/apply(?:\/|\?|#|$)/i.test(path);
   const postingUrl = isLeverApply && doc.location?.href ? doc.location.href.replace(/\/apply(?:\/.*|\?.*|#.*)?$/i, '') : doc.location?.href || '';
 
-  const descEl = doc.querySelector('[itemprop=description],.job__description,.job-description,#job-description,.ashby-job-posting-description,.posting-page .content') || doc.querySelector('article,main');
+  const descEl = doc.querySelector(JOB_DESCRIPTION) || doc.querySelector(JOB_DESCRIPTION_FALLBACK);
   const metaDesc = doc.querySelector('meta[property="og:description"],meta[name="twitter:description"]')?.content?.trim() || '';
   const rawDescription = posting?.description || (descEl ? visibleText(descEl) : (metaDesc || visibleText(doc.body)));
 

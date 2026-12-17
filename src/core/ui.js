@@ -3651,7 +3651,7 @@ export function mountUI() {
       if (applicationState?.session?.id && applicationState.session.id !== state.session?.id) fieldResultsCache.clear();
       applicationState = state;
       for (const [id, result] of state.results) fieldResultsCache.set(id, result);
-      refreshDetectedFields();
+      if (!state.busy && !isAutofilling) refreshDetectedFields();
       updatePanelDOM();
     } });
     void applicationEngine.initialize().then(() => refreshMaterialStates());

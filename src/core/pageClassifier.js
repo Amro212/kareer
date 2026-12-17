@@ -2,7 +2,7 @@ import { UI_IDS } from './constants.js';
 import { detectAdapter } from './adapters/index.js';
 import { accessibleRoots } from './domRoots.js';
 
-export function isVisible(element) {
+export function isVisible(element, styles) {
   if (!element || element.hidden || element.closest(`#${UI_IDS.CONTAINER}, #${UI_IDS.INLINE_REWRITE}, script, style, template`)) return false;
   if (element.matches('select.select2-hidden-accessible')) {
     const presentation = element.nextElementSibling;
@@ -13,7 +13,8 @@ export function isVisible(element) {
     if (node.getAttribute('aria-hidden') === 'true') return false;
     const view = node.ownerDocument?.defaultView;
     if (view && typeof view.getComputedStyle === 'function') {
-      const style = view.getComputedStyle(node);
+      const style = styles?.get?.(node) || view.getComputedStyle(node);
+      styles?.set?.(node, style);
       if (style.display === 'none' || style.visibility === 'hidden') return false;
     }
   }
