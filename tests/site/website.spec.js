@@ -21,7 +21,7 @@ test('SEO pages expose their core content without scripts', async ({ browser, ba
       .find(entity => entity['@type'] === 'SoftwareApplication');
     expect(app.offers).toMatchObject({ price: 0, priceCurrency: 'USD' });
     expect(app.alternateName).toBe('Kareer – Job Application Autofill');
-    expect(app.sameAs).toContain('https://github.com/Amro212/kareer');
+    expect(app.sameAs.map(url => new URL(url).hostname).sort()).toEqual(['addons.mozilla.org', 'chromewebstore.google.com']);
 
     await expect(page.getByRole('link', { name: 'See tested application platforms' })).toHaveAttribute('href', '/compatibility/');
     await expect(page.getByRole('link', { name: 'Read the tailoring guide' })).toHaveAttribute('href', '/guides/tailor-resume-and-cover-letter/');
@@ -331,7 +331,7 @@ test('setup, privacy, security and terms are directly accessible static pages', 
   await securityLink.click();
   await expect(page).toHaveURL(/\/security\/$/);
   await expect(page.getByRole('heading', { name: 'Kareer Security', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Report a vulnerability privately' })).toHaveAttribute('href', 'https://github.com/Amro212/kareer/security/advisories/new');
+  await expect(page.getByRole('link', { name: 'Report a vulnerability privately' })).toHaveAttribute('href', 'mailto:support@kareer.cc');
   await page.getByRole('contentinfo').getByRole('link', { name: 'Terms', exact: true }).click();
   await expect(page).toHaveURL(/\/terms\/$/);
   await expect(page.getByRole('heading', { name: 'Kareer Terms of Service' })).toBeVisible();
