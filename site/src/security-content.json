@@ -22,6 +22,6 @@
   {
     "id": "report-a-vulnerability",
     "title": "Report a vulnerability",
-    "html": "<p><a href=\"mailto:support@kareer.cc\">Report a vulnerability privately</a> to Kareer support. Include the Kareer version, browser, and steps to reproduce the issue. Use fictional data in screenshots and examples.</p><p>Send ordinary bug reports to the same address. Leave out applicant details, credentials, and payment information.</p>"
+    "html": "<p><a href=\"https://github.com/Amro212/kareer/security/advisories/new\">Report a vulnerability privately</a> using GitHub’s security reporting form. Include the Kareer version, browser, and steps to reproduce the issue. Use fictional data in screenshots and examples.</p><p>For ordinary bugs, use <a href=\"https://github.com/Amro212/kareer/issues\">GitHub Issues</a>. Keep applicant details, credentials, and payment information out of public reports.</p>"
   }
 ]

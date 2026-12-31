@@ -67,11 +67,11 @@
   {
     "id": "open-source",
     "title": "Source Code",
-    "html": "<p>You can <a href=\"mailto:support@kareer.cc\">request the extension and userscript source</a> under FSL-1.1-MIT, with third-party notices preserved. The Kareer AI gateway is a separate, closed-source service.</p>"
+    "html": "<p>The extension and userscript source are in the <a href=\"https://github.com/Amro212/kareer\">Kareer repository</a> under FSL-1.1-MIT, with third-party notices preserved. The Kareer AI gateway is a separate, closed-source service.</p>"
   },
   {
     "id": "contact",
     "title": "Contact and Vulnerability Reporting",
-    "html": "<p>For bug reports, private vulnerability reports, billing questions or lost keys, email <a href=\"mailto:support@kareer.cc\">support@kareer.cc</a>. Omit personal information and never send your Kareer key.</p>"
+    "html": "<p>Report bugs without personal information through <a href=\"https://github.com/Amro212/kareer/issues\">GitHub Issues</a>. Report vulnerabilities privately using <a href=\"https://github.com/Amro212/kareer/security/advisories/new\">GitHub Private Vulnerability Reporting</a>. Billing questions and lost keys: <a href=\"mailto:support@kareer.cc\">support@kareer.cc</a>.</p>"
   }
 ]
