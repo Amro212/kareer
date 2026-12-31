@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kareer landing page prototypes</title>
+<link rel="icon" href="/assets/kareer-mark.svg">
+<link rel="stylesheet" href="./shared/base.css">
+<style>
+:root { --ground: #20231c; --text: #fffefa; }
+body { display: grid; min-height: 100vh; grid-template-rows: auto repeat(3, 1fr); text-align: center; }
+header { padding: 26px 20px; font-size: 20px; }
+h1 { font-size: 28px; letter-spacing: -.03em; }
+article { position: relative; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 34px 20px; }
+article:nth-of-type(1) { background: #dcdccb; color: #20231c; } article:nth-of-type(2) { background: #c5f55a; color: #20231c; } article:nth-of-type(3) { background: #0c0e09; color: #f4f3e9; }
+h2 { font-size: clamp(60px, 11vw, 170px); line-height: .88; letter-spacing: -.045em; transition: font-stretch .5s var(--out), letter-spacing .5s var(--out); }
+article:nth-of-type(1) h2 { font-weight: 800; font-stretch: 75%; letter-spacing: -.028em; } article:nth-of-type(2) h2 { font-weight: 780; } article:nth-of-type(3) h2 { font-weight: 540; }
+article:hover h2 { letter-spacing: 0; }
+h2 a { text-decoration: none; } h2 a::after { content: ''; position: absolute; inset: 0; }
+p { font-size: 20px; } .themes { position: relative; z-index: 1; display: flex; gap: 22px; font-weight: 650; }
+</style>
+</head>
+<body>
+<header><h1>Three Kareer landing pages</h1><p>Same product demo, three directions. These are drafts, not the live site.</p></header>
+<article><h2><a href="/prototypes/paper-storm/">Paper Storm</a></h2><p>Forms fly around the headline, then land in a pile behind the demo.</p><p class="themes"><a href="/prototypes/paper-storm/?theme=light">Light</a><a href="/prototypes/paper-storm/?theme=dark">Dark</a></p></article>
+<article><h2><a href="/prototypes/field-wall/">Field Wall</a></h2><p>A wall of boxes asks for your name again and again. Type it once.</p><p class="themes"><a href="/prototypes/field-wall/?theme=light">Light</a><a href="/prototypes/field-wall/?theme=dark">Dark</a></p></article>
+<article><h2><a href="/prototypes/scan-line/">Scan Line</a></h2><p>A bar of light reads the page as you scroll.</p><p class="themes"><a href="/prototypes/scan-line/?theme=light">Light</a><a href="/prototypes/scan-line/?theme=dark">Dark</a></p></article>
+</body>
+</html>
