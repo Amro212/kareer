@@ -1,5 +1,9 @@
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url';
 
+const fonts = import.meta.glob('../.generated/fonts/*.ttf', { eager: true, query: '?url', import: 'default' });
+// Files the extension fetches by path; the site build gives them hashed names.
+const assets = { 'materials/pdf.worker.mjs': pdfWorker, ...Object.fromEntries(Object.entries(fonts).map(([file, url]) => [`materials/fonts/${file.split('/').pop()}`, url])) };
+
 /**
  * An in-page stand-in for the parts of chrome.* that Kareer uses. Each frame
  * gets its own object, and messages are cloned and routed the way the browser
@@ -82,7 +86,7 @@ function createChrome(context) {
       id: 'kareer-demo',
       lastError: undefined,
       onMessage: on('runtime.onMessage'), onInstalled: on('runtime.onInstalled'), onStartup: on('runtime.onStartup'),
-      getURL: path => path === 'materials/pdf.worker.mjs' ? new URL(pdfWorker, location.origin).href : EXTENSION + path,
+      getURL: path => assets[path] ? new URL(assets[path], location.origin).href : EXTENSION + path,
       getManifest: () => ({ version: __APP_VERSION__ }),
       openOptionsPage: () => browserModel.openTab(`${EXTENSION}options/index.html`),
       sendMessage: (message, callback) => dispatch(context, [...background(), ...extensionPages()], message, callback),
