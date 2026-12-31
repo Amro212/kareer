@@ -20,4 +20,4 @@ You may not:
 If you build Kareer yourself and share the build, remove the Kareer name and
 logo from it first.
 
-Questions: kareer@itsamro.me
+Questions: support@kareer.cc

@@ -10,7 +10,7 @@ test('Settings discloses AI data sharing next to Kareer AI and AI works without 
   await expect(notice).toBeVisible();
   await expect(notice).toContainText('disability');
   await expect(notice).toContainText('Starting a trial, buying or activating a key means you agree');
-  await expect(notice.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', 'https://kareer.itsamro.me/privacy/');
+  await expect(notice.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', 'https://kareer.cc/privacy/');
   const noticeBox = await notice.boundingBox(), trialBox = await options.locator('#start-trial').boundingBox(), plansBox = await options.locator('#ai-plans').boundingBox();
   expect(noticeBox.y).toBeGreaterThan(trialBox.y);
   expect(noticeBox.y - (plansBox.y + plansBox.height)).toBeLessThan(48);

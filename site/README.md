@@ -1,6 +1,6 @@
 # Kareer public website
 
-React + Vite multi-page static site, deployed to GitHub Pages at `https://kareer.itsamro.me/`.
+React + Vite multi-page static site, deployed to GitHub Pages at `https://kareer.cc/`.
 Website dependencies are independent of the extension package.
 
 ```sh

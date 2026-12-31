@@ -101,14 +101,14 @@ test('checker html and discovery links are available without scripts', async ({ 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Free ATS Resume Checker');
     await expect(page.getByRole('heading', { name: 'Check the reading order' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Understand the coverage percentage' })).toBeVisible();
-    await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', `https://kareer.itsamro.me${route}`);
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', `https://kareer.cc${route}`);
     await expect(page.getByRole('contentinfo').getByRole('link', { name: 'ATS Resume Checker' })).toHaveAttribute('href', route);
     await page.goto('/guides/tailor-resume-and-cover-letter/');
     await expect(page.getByRole('main').getByRole('link', { name: 'free ATS Resume Checker' })).toHaveAttribute('href', route);
   } finally {
     await context.close();
   }
-  expect(await (await request.get('/sitemap.xml')).text()).toContain(`<loc>https://kareer.itsamro.me${route}</loc>`);
+  expect(await (await request.get('/sitemap.xml')).text()).toContain(`<loc>https://kareer.cc${route}</loc>`);
 });
 
 test('checker highlight follows the word when the heading wraps', async ({ page }) => {

@@ -74,6 +74,6 @@ Report vulnerabilities privately using
 [GitHub Private Vulnerability Reporting](https://github.com/Amro212/kareer/security/advisories/new).
 Do not publish applicant information, credentials, payment details or raw request
 dumps in issues. Billing uses Stripe's customer portal; lost keys are recovered by
-email to kareer@itsamro.me after the purchase is confirmed in Stripe.
+email to support@kareer.cc after the purchase is confirmed in Stripe.
 
 Live payment behavior and store approval are verified separately from local tests.

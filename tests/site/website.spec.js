@@ -36,7 +36,7 @@ test('SEO pages expose their core content without scripts', async ({ browser, ba
     await page.getByRole('contentinfo').getByRole('link', { name: 'Kareer vs. Simplify' }).click();
     await expect(page).toHaveURL(/\/compare\/simplify-alternative\/$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kareer vs. Simplify Copilot');
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://kareer.itsamro.me/compare/simplify-alternative/');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://kareer.cc/compare/simplify-alternative/');
     const comparison = page.getByRole('table', { name: 'Compare job application autofill' });
     const freeAutofill = comparison.getByRole('row').filter({ hasText: 'Basic autofill' });
     await expect(freeAutofill.getByRole('cell', { name: /^Free\b/ })).toHaveCount(2);
@@ -74,7 +74,7 @@ test('the pricing comparison and AI discovery files use the published offer data
   expect(discovery.ok()).toBe(true);
   const links = await discovery.text();
   for (const path of ['/', '/pricing/', '/pricing.md', '/compatibility/', '/setup/', '/privacy/']) {
-    expect(links).toContain(`(https://kareer.itsamro.me${path})`);
+    expect(links).toContain(`(https://kareer.cc${path})`);
   }
 });
 
@@ -337,7 +337,7 @@ test('setup, privacy, security and terms are directly accessible static pages', 
   await expect(page.getByRole('heading', { name: 'Kareer Terms of Service' })).toBeVisible();
   await expect(page.locator('#about')).toContainText('form-filling assistant');
   await expect(page.locator('#refunds')).toContainText('All sales are final');
-  await expect(page.locator('#keys').getByRole('link', { name: 'kareer@itsamro.me' })).toHaveAttribute('href', 'mailto:kareer@itsamro.me');
+  await expect(page.locator('#keys').getByRole('link', { name: 'support@kareer.cc' })).toHaveAttribute('href', 'mailto:support@kareer.cc');
   await expect(page.locator('#about')).toContainText('Ontario, Canada');
 });
 
@@ -349,7 +349,7 @@ test('pricing lists both plans from the shared offers and explains that purchase
   await expect(page.locator('.comparison-actions').getByRole('link', { name: 'Get Kareer' })).toHaveAttribute('href', '/setup/');
   await expect(page.locator('#buy-in-extension')).toContainText('All sales are final');
   await expect(page.locator('#buy-in-extension')).toContainText(`${credits.trial.credits} free credits`);
-  await expect(page.locator('#buy-in-extension').getByRole('link', { name: 'kareer@itsamro.me' })).toHaveAttribute('href', 'mailto:kareer@itsamro.me');
+  await expect(page.locator('#buy-in-extension').getByRole('link', { name: 'support@kareer.cc' })).toHaveAttribute('href', 'mailto:support@kareer.cc');
   await expect(page.locator('main')).not.toContainText(/\bbot\b|auto-apply|OpenRouter/i);
   await page.goto('/terms/');
   await page.locator('.reading-intro').getByRole('link', { name: 'current pricing' }).click();
@@ -413,7 +413,7 @@ test('content and installation links are available without JavaScript', async ({
 });
 
 test('robots and sitemap point to the canonical indexable pages', async ({ request }) => {
-  const origin = 'https://kareer.itsamro.me';
+  const origin = 'https://kareer.cc';
   const robots = await request.get('/robots.txt');
   expect(robots.ok()).toBe(true);
   expect(await robots.text()).toContain(`Sitemap: ${origin}/sitemap.xml`);

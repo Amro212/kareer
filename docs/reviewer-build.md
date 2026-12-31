@@ -18,4 +18,4 @@ The build defaults to the production origin in `src/core/endpoints.js`. If the p
 
 The source uses esbuild to bundle/minify the extension and keeps third-party license notices. `tools/build.js` copies the local PDF worker, fonts, HTML, icons and licenses. It does not fetch executable code at extension runtime. The Kareer AI gateway (managed billing and inference) is a separate closed-source Cloudflare Worker; the extension only calls its HTTPS API and embeds none of its code.
 
-The public site and privacy policy are at https://kareer.itsamro.me/. The site build is separate from the browser packages.
+The public site and privacy policy are at https://kareer.cc/. The site build is separate from the browser packages.

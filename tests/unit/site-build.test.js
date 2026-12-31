@@ -14,7 +14,7 @@ test('website staging preserves public files and excludes legacy Firefox downloa
     await fs.mkdir(path.join(source, 'downloads'));
     await fs.mkdir(output);
     const files = {
-      'CNAME': 'kareer.itsamro.me\n',
+      'CNAME': 'kareer.cc\n',
       'version.json': '{"version":"0.5.143"}',
       'googleac1b6f91c85aa7d4.html': 'google-site-verification: test',
       'assets/mark.svg': '<svg></svg>',
@@ -45,9 +45,9 @@ test('website staging works when only CNAME is present', async () => {
     const output = path.join(root, 'output');
     await fs.mkdir(source);
     await fs.mkdir(output);
-    await fs.writeFile(path.join(source, 'CNAME'), 'kareer.itsamro.me');
+    await fs.writeFile(path.join(source, 'CNAME'), 'kareer.cc');
     await stagePublicFiles(source, output);
-    assert.equal(await fs.readFile(path.join(output, 'CNAME'), 'utf8'), 'kareer.itsamro.me');
+    assert.equal(await fs.readFile(path.join(output, 'CNAME'), 'utf8'), 'kareer.cc');
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

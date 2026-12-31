@@ -1,13 +1,13 @@
 <div align="center">
-  <a href="https://kareer.itsamro.me/">
+  <a href="https://kareer.cc/">
     <img src="./src/assets/brand/kareer-logo-horizontal.png" alt="Kareer Logo" width="380" />
   </a>
 
   <p><strong>Free local job application autofill for Chrome and Firefox, with optional AI.</strong></p>
 
   <p>
-    <a href="https://kareer.itsamro.me/">
-      <img src="https://img.shields.io/badge/%F0%9F%8C%90_Official_Website-kareer.itsamro.me-A3E635?style=for-the-badge&labelColor=0D1117" alt="Official Website" />
+    <a href="https://kareer.cc/">
+      <img src="https://img.shields.io/badge/%F0%9F%8C%90_Official_Website-kareer.cc-A3E635?style=for-the-badge&labelColor=0D1117" alt="Official Website" />
     </a>
   </p>
 
@@ -26,7 +26,7 @@
   <p><em>Fill job application forms from your saved profile, then review the answers.<br />Local profile tools with optional AI-assisted writing.</em></p>
 
   <p>
-    <a href="https://kareer.itsamro.me/"><strong>Website &amp; Downloads</strong></a> &bull;
+    <a href="https://kareer.cc/"><strong>Website &amp; Downloads</strong></a> &bull;
     <a href="#quick-start-for-job-seekers"><strong>Quick Start</strong></a> &bull;
     <a href="#supported-ats-matrix"><strong>Supported ATS</strong></a> &bull;
     <a href="#key-features"><strong>Features</strong></a>
@@ -34,7 +34,7 @@
 </div>
 
 > [!TIP]
-> 🚀 **Official Website & Downloads**: Visit **[kareer.itsamro.me](https://kareer.itsamro.me/)** for the interactive autofill demo, Chrome Web Store and Mozilla Add-ons setup guide, [compatibility matrix](https://kareer.itsamro.me/compatibility/), [pricing](https://kareer.itsamro.me/pricing/), and [privacy policy](https://kareer.itsamro.me/privacy/).
+> 🚀 **Official Website & Downloads**: Visit **[kareer.cc](https://kareer.cc/)** for the interactive autofill demo, Chrome Web Store and Mozilla Add-ons setup guide, [compatibility matrix](https://kareer.cc/compatibility/), [pricing](https://kareer.cc/pricing/), and [privacy policy](https://kareer.cc/privacy/).
 
 ---
 
@@ -63,8 +63,8 @@
 
 Kareer is a source-available browser assistant that scans job application forms, matches questions to your resume and experience, and accurately fills out inputs, comboboxes, dropdowns, radio buttons, and textareas.
 
-- **Stores your profile, resume and files in your browser.** Optional Kareer AI sends relevant context through the Kareer gateway to OpenRouter and its provider. See the [privacy policy](https://kareer.itsamro.me/privacy/#ai-transmission) for details.
-- Fills from your saved profile for free. You can start an optional **Kareer AI** trial in the official extension. See [current plan and trial details](https://kareer.itsamro.me/pricing/). Self-built copies can use **your own OpenRouter key**.
+- **Stores your profile, resume and files in your browser.** Optional Kareer AI sends relevant context through the Kareer gateway to OpenRouter and its provider. See the [privacy policy](https://kareer.cc/privacy/#ai-transmission) for details.
+- Fills from your saved profile for free. You can start an optional **Kareer AI** trial in the official extension. See [current plan and trial details](https://kareer.cc/pricing/). Self-built copies can use **your own OpenRouter key**.
 - Uses a **non-intrusive Shadow DOM floating panel** that never conflicts with website stylesheets.
 
 ---
@@ -87,7 +87,7 @@ Kareer is a source-available browser assistant that scans job application forms,
 
 ## Supported ATS Matrix
 
-Kareer includes dedicated adapters for major Applicant Tracking Systems (ATS) as well as an intelligent generic fallback (see [tested workflows and limits](https://kareer.itsamro.me/compatibility/)):
+Kareer includes dedicated adapters for major Applicant Tracking Systems (ATS) as well as an intelligent generic fallback (see [tested workflows and limits](https://kareer.cc/compatibility/)):
 
 | ATS / Platform | Adapter | Searchable Comboboxes | Multi-Page Steps | File Uploads | Repeatable Rows |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -112,7 +112,7 @@ Follow this simple 4-step guide to get up and running in less than 5 minutes.
 
 - Install for Google Chrome from the **[Chrome Web Store](https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf)** and receive automatic updates.
 - Install for Firefox from **[Mozilla Add-ons](https://addons.mozilla.org/addon/kareer/)** and receive automatic updates.
-- See the **[Setup Guide](https://kareer.itsamro.me/setup/)** for walkthrough steps and troubleshooting.
+- See the **[Setup Guide](https://kareer.cc/setup/)** for walkthrough steps and troubleshooting.
 
 #### Build Kareer from source
 
@@ -133,7 +133,7 @@ npm run build:extension
 
 ### Step 2: Turn On AI
 
-Filling from your saved profile works without AI. For AI answers, open **Settings → Kareer AI** and choose **Start free trial** for 50 credits that expire after 30 days. You can also buy 450 credits for US$4.99 once or get 1,250 credits per paid month for US$9.99. Pack credits never expire. No account is required. See [pricing and request costs](https://kareer.itsamro.me/pricing/).
+Filling from your saved profile works without AI. For AI answers, open **Settings → Kareer AI** and choose **Start free trial** for 50 credits that expire after 30 days. You can also buy 450 credits for US$4.99 once or get 1,250 credits per paid month for US$9.99. Pack credits never expire. No account is required. See [pricing and request costs](https://kareer.cc/pricing/).
 
 Kareer returns a credit when it confirms that an AI form-filling request fixed no fields. A request that fixes at least one field or whose outcome could not be confirmed still uses its credit.
 
@@ -257,7 +257,7 @@ manifests' host permissions.
 |---|---|---|
 | `npm run build` / `npm run build:extension` / `npm run dev` | Personal OpenRouter key | `dist/chrome`, `dist/firefox` (load unpacked / temporary add-on) |
 | `node tools/build.js --target=extension --staging` | Personal OpenRouter key in an isolated unpacked build with a separate Firefox ID and no version bump | `dist/staging/chrome`, `dist/staging/firefox` |
-| `node tools/build.js --target=extension --production` | `KAREER_GATEWAY_ORIGIN` if set, otherwise `https://api.kareer.itsamro.me` | `dist/chrome`, `dist/firefox`, `dist/kareer-chrome.zip`, `dist/kareer-firefox.xpi` |
+| `node tools/build.js --target=extension --production` | `KAREER_GATEWAY_ORIGIN` if set, otherwise `https://api.kareer.cc` | `dist/chrome`, `dist/firefox`, `dist/kareer-chrome.zip`, `dist/kareer-firefox.xpi` |
 
 Run **Prepare store packages** in GitHub Actions after committing a new release
 version. Submit the Chrome ZIP to the Chrome Web Store and the unsigned Firefox

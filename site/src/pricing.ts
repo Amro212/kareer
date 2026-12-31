@@ -25,7 +25,7 @@ export function renderPricingMarkdown() {
   return [
     '# Kareer pricing and AI credits',
     '',
-    '[Current pricing and purchase instructions](https://kareer.itsamro.me/pricing/)',
+    '[Current pricing and purchase instructions](https://kareer.cc/pricing/)',
     '',
     'Local job application autofill is free. Kareer AI is optional. Paid prices are in USD, and taxes may apply.',
     '',

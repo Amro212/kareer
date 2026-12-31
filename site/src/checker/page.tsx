@@ -13,7 +13,7 @@ type Reader = (file: File, signal: AbortSignal) => Promise<ResumeDocument>;
 type Mode = 'file' | 'text';
 type ReportData = { document: ResumeDocument; analysis: ResumeAnalysis; hasPosting: boolean; delta?: number; sample?: boolean };
 const readerModules = { pdf: () => import('./read-pdf'), docx: () => import('./read-docx') };
-const campaign = '?utm_source=kareer.itsamro.me&utm_medium=website&utm_campaign=ats-resume-checker';
+const campaign = '?utm_source=kareer.cc&utm_medium=website&utm_campaign=ats-resume-checker';
 const tailoring = '/guides/tailor-resume-and-cover-letter/';
 const reportColumns = '(min-width: 760px)';
 const maxLines = 3000;

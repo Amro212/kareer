@@ -31,7 +31,7 @@
   {
     "id": "keys",
     "title": "Your Kareer Key",
-    "html": "<p>Kareer creates a key when you start the free trial or when your first payment is confirmed, and shows it in Settings. Buying while using a trial key adds the purchase to the same balance. Anyone with the key can use its credits, so keep it private. Use Show key in Settings to save it, and activate it in another browser to share the same credits. Kareer does not email keys and has no accounts. If you lose your key, email <a href=\"mailto:kareer@itsamro.me\">kareer@itsamro.me</a> from the address you paid with; Kareer will check the purchase in Stripe before helping.</p>"
+    "html": "<p>Kareer creates a key when you start the free trial or when your first payment is confirmed, and shows it in Settings. Buying while using a trial key adds the purchase to the same balance. Anyone with the key can use its credits, so keep it private. Use Show key in Settings to save it, and activate it in another browser to share the same credits. Kareer does not email keys and has no accounts. If you lose your key, email <a href=\"mailto:support@kareer.cc\">support@kareer.cc</a> from the address you paid with; Kareer will check the purchase in Stripe before helping.</p>"
   },
   {
     "id": "availability",
@@ -41,6 +41,6 @@
   {
     "id": "changes",
     "title": "Changes and Contact",
-    "html": "<p>These terms may be updated; the date above shows the current version, and material changes will be noted on this page. The <a href=\"/privacy/\">privacy policy</a> explains what data Kareer handles. Questions about billing or these terms: <a href=\"mailto:kareer@itsamro.me\">kareer@itsamro.me</a>.</p>"
+    "html": "<p>These terms may be updated; the date above shows the current version, and material changes will be noted on this page. The <a href=\"/privacy/\">privacy policy</a> explains what data Kareer handles. Questions about billing or these terms: <a href=\"mailto:support@kareer.cc\">support@kareer.cc</a>.</p>"
   }
 ]
