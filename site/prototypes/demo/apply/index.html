@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Backend Engineer, Forecasting · Northstar Labs</title>
+  <script>if (parent === window || !parent.kareerDemo) location.replace('/prototypes/demo/'); else parent.kareerDemo.connect(window, 'content');</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting","title":"Backend Engineer, Forecasting","hiringOrganization":{"@type":"Organization","name":"Northstar Labs"},"description":"Northstar Labs is a fictional company that builds forecasting tools for small power grids. You will run the Python services that turn weather and usage data into a daily forecast, keep them reliable overnight, and help grid operators understand why a forecast changed. We use Python, PostgreSQL and AWS.","jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Toronto","addressRegion":"Ontario","addressCountry":"Canada"}}}</script>
+  <link rel="stylesheet" href="./apply.css">
+</head>
+<body>
+  <header class="employer"><strong>Northstar Labs</strong><span>Fictional employer</span></header>
+  <main>
+    <div class="job">
+      <h1>Backend Engineer, Forecasting</h1>
+      <p>Toronto, Ontario · Hybrid · Full-time</p>
+    </div>
+    <form id="application_form">
+      <h2>Apply for this job</h2>
+      <div class="pair">
+        <div class="field"><label for="first_name">First Name</label><input id="first_name" name="first_name" autocomplete="off" required></div>
+        <div class="field"><label for="last_name">Last Name</label><input id="last_name" name="last_name" autocomplete="off" required></div>
+      </div>
+      <div class="pair">
+        <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="off" required></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" autocomplete="off"></div>
+      </div>
+      <div class="pair">
+        <div class="field"><label for="job_application_location">Location (City)</label><input id="job_application_location" name="job_application[location]" autocomplete="off"><div class="pac-container"><div class="pac-item">Toronto, Ontario, Canada</div><div class="pac-item">Toronto, Ohio, United States</div></div></div>
+        <div class="field"><label for="linkedin">LinkedIn Profile</label><input id="linkedin" name="linkedin" autocomplete="off"></div>
+      </div>
+      <h2>A few questions</h2>
+      <div class="pair">
+        <div class="field"><label for="work_auth">Are you legally authorized to work in Canada?</label><select id="work_auth" name="work_auth" required><option value="">Select</option><option value="Yes">Yes</option><option value="No">No</option></select></div>
+        <div class="field"><label for="sponsor">Will you now or in the future require sponsorship?</label><select id="sponsor" name="sponsor" required><option value="">Select</option><option value="Yes">Yes</option><option value="No">No</option></select></div>
+      </div>
+      <div class="pair">
+        <div class="field"><label for="python_years">How long have you worked with Python?</label><select id="python_years" name="python_years"><option value="">Select</option><option value="Under 1 year">Under 1 year</option><option value="1 to 2 years">1 to 2 years</option><option value="3 to 5 years">3 to 5 years</option><option value="6 years or more">6 years or more</option></select></div>
+        <div class="field"><label for="on_call">Are you open to one on-call week a month?</label><select id="on_call" name="on_call"><option value="">Select</option><option value="Yes">Yes</option><option value="No">No</option></select></div>
+      </div>
+      <div class="field"><label for="why">Why do you want to work at Northstar Labs?</label><textarea id="why" name="why" required></textarea></div>
+      <div class="field"><label for="reliable">Tell us about something you made more reliable.</label><textarea id="reliable" name="reliable"></textarea></div>
+      <button type="submit">Submit application</button>
+      <p class="note">This is a demo form. Submitting it sends nothing.</p>
+    </form>
+  </main>
+  <script type="module" src="./apply.js"></script>
+</body>
+</html>
