@@ -1,6 +1,6 @@
 @font-face { font-family: 'DM Sans'; src: url('/assets/fonts/cojeev-0.woff2') format('woff2'); font-weight: 100 1000; }
 :root { color-scheme: light; --page: #eceff6; --card: #fff; --ink: #1c2540; --soft: #55607d; --line: #bcc5d8; --accent: #2f4bd8; --flash: #dfe6ff; }
-:root[data-theme='dark'] { color-scheme: dark; --page: #10131d; --card: #191e2c; --ink: #eef1fb; --soft: #a9b3cf; --line: #414b68; --accent: #8ea2ff; --flash: #2b3769; }
+:root[data-theme='dark'] { color-scheme: dark; --page: #10131d; --card: #191e2c; --ink: #eef1fb; --soft: #a9b3cf; --line: #737f9f; --accent: #8ea2ff; --flash: #2b3769; }
 * { box-sizing: border-box; }
 html { scrollbar-width: thin; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 'DM Sans', sans-serif; }

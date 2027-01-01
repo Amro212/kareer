@@ -13,5 +13,3 @@ h1, h2 { font-weight: 800; font-stretch: 75%; letter-spacing: -.028em; }
 .button:hover { translate: 0 -3px; box-shadow: 0 8px 0 var(--ink); }
 [data-theme='dark'] .button:hover { box-shadow: 0 8px 0 #6d8c26; }
 .button:active { translate: 0 5px; box-shadow: 0 0 0 var(--ink) !important; }
-.footer { z-index: 1; background: var(--ink); color: var(--paper); }
-[data-theme='dark'] .footer { background: #1b2014; }

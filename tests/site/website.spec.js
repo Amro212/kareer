@@ -260,3 +260,28 @@ test('FAQ disclosures open from the homepage', async ({ page }) => {
   await page.getByText('What does Kareer cost?', { exact: true }).click();
   await expect(page.locator('#faq')).toContainText(`${offers.monthly.price} a month`);
 });
+
+test('footer links and FAQ store links work without scripts on every public page', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  const stores = [
+    'https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf',
+    'https://addons.mozilla.org/addon/kareer/',
+  ];
+  const routes = ['/setup/', '/compatibility/', '/pricing/', '/privacy/', '/security/', '/terms/',
+    '/tools/ats-resume-checker/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/'];
+  const github = 'https://github.com/Amro212/kareer';
+  const expected = [...stores, ...routes, github, github + '/issues', '/llms.txt'].sort();
+  try {
+    for (const route of ['/', ...routes, '/purchase/complete/', '/404.html']) {
+      await page.goto(route);
+      const links = page.getByRole('contentinfo').getByRole('link');
+      expect(await links.evaluateAll(nodes => nodes.map(a => a.getAttribute('href')).sort()), route).toEqual(expected);
+      if (route === '/') {
+        await page.getByText('Which browsers can I use?', { exact: true }).click();
+        expect(await page.locator('#faq [data-store]').evaluateAll(nodes => nodes.map(a => a.href))).toEqual(stores);
+      }
+    }
+  } finally {
+    await page.close();
+  }
+});

@@ -72,6 +72,7 @@ function expand(html) {
   const { monthly, pack } = json('offers.json'), { trial } = json('credits.json');
   const count = value => value.toLocaleString('en-US');
   const values = {
+    version: JSON.parse(fs.readFileSync(path.join(site, 'version.json'), 'utf8')).version,
     'monthly.price': monthly.price, 'monthly.credits': count(monthly.credits), 'pack.price': pack.price, 'pack.credits': count(pack.credits),
     'trial.credits': count(trial.credits), 'trial.days': count(trial.days),
   };

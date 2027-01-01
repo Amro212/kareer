@@ -25,6 +25,7 @@
   "license": "FSL-1.1-MIT",
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "axe-core": "^4.14.1",
     "esbuild": "^0.25.0",
     "jsdom": "^30.0.1",
     "selfsigned": "^5.5.0",

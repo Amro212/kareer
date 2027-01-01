@@ -31,21 +31,6 @@ function Header() {
   </>;
 }
 
-function Footer({ showVersion }: { showVersion: boolean }) {
-  const [version, setVersion] = useState('');
-  useEffect(() => {
-    if (!showVersion) return;
-    const controller = new AbortController();
-    fetch('/version.json', { signal: controller.signal }).then(response => response.ok ? response.json() : null).then(data => { if (typeof data?.version === 'string') setVersion(data.version); }).catch(() => { });
-    return () => controller.abort();
-  }, [showVersion]);
-  return <footer className="footer" id="open-source">
-    <nav aria-label="Kareer"><a href={chromeStore}>Chrome Web Store</a><a href={firefoxStore}>Firefox Add-ons</a><a href={setup}>Setup guide</a><a href="/compatibility/">Compatibility</a><a href="/pricing/">Pricing</a><a href="/privacy/">Privacy</a><a href="/security/">Security</a><a href="/terms/">Terms</a><a href={github}>GitHub</a></nav>
-    <nav className="site-footer-extra" aria-label="More Kareer pages"><a href="/tools/ats-resume-checker/">ATS Resume Checker</a><a href="/compare/simplify-alternative/">Kareer vs. Simplify</a><a href="/guides/tailor-resume-and-cover-letter/">Tailoring guide</a><a href="/llms.txt">AI site index</a><a href={`${github}/issues`}>Report a bug</a></nav>
-    <p className="footer-note">Source available · FSL-1.1-MIT{version ? ` · v${version}` : ''}</p>
-  </footer>;
-}
-
 function Setup() {
   return <div className="reading-page wrap"><div className="reading-intro"><a href="/" className="back-link">← Back to Kareer</a><h1>Install and use Kareer</h1><p>Install Kareer for desktop Chrome or Firefox. Save your profile to autofill applications for free, then review and edit your answers before you submit.</p></div><div className="reading-layout"><aside className="reading-toc"><span>GET UP AND RUNNING</span><a href="#browser">Install Kareer</a><a href="#profile">Save your profile</a><a href="#first-run">Fill your first application</a><a href="#key">Activate optional AI</a><a href="#costs">Understand costs</a><a href="#troubleshooting">Need a hand?</a></aside><article className="reading-content">
     <section id="browser">
@@ -186,5 +171,5 @@ function Security() {
 
 export function App({ page = 'setup', children }: { page?: string; children?: ReactNode }) {
   useEffect(() => { void import('./storm-shell'); }, []);
-  return <><Header /><main id="main">{page === 'ats-resume-checker' ? children : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><a className="button" href="/">Back to Kareer</a></section>}</main><Footer showVersion={page !== 'ats-resume-checker'} /></>;
+  return <><Header /><main id="main">{page === 'ats-resume-checker' ? children : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><a className="button" href="/">Back to Kareer</a></section>}</main></>;
 }
