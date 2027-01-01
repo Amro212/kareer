@@ -296,11 +296,13 @@ test('mobile demo controls and submit confirmation stay visible without overlapp
   const stamp = page.locator('#stamp');
   for (const width of [393, 320, 430]) {
     await page.setViewportSize({ width, height: 659 });
+    await expect(page.locator('.demo-frame iframe')).toHaveCount(1);
     await frame.evaluate(el => {
-      el.scrollIntoView();
+      // Keep the nudge and the return in one turn so the frame lands fully in view.
+      window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY);
       window.scrollBy(0, 100);
+      window.scrollBy(0, -100);
     });
-    await page.evaluate(() => window.scrollBy(0, -100));
     await expect(page.locator('.nav')).not.toBeInViewport();
     await expect(frame).toBeInViewport({ ratio: 0.99 });
     expect(await page.locator('.demo-scenes').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
