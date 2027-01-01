@@ -23,11 +23,14 @@ h1 .line { display: block; }
 .hero .link { padding: 10px 14px; background-color: var(--scene); background-position: 0 100%; }
 .cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px 34px; margin-top: 34px; font-size: 20px; }
 
+@media (width > 1024px) and (height > 540px) {
+  #demo, #documents, #pricing, #faq { scroll-margin-top: 96px; }
+}
 .show { padding: 40px 0 150px; }
 .demo-scenes { margin-bottom: 58px; }
 .demo-caption, .demo-label { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; padding: 8px 20px; background: var(--scene); }
-.demo-caption { margin-top: 52px; border-radius: 12px 12px 0 0; padding-top: 16px; }
-.demo-label { margin-top: 0; border-radius: 12px; padding-bottom: 14px; }
+.demo-caption { margin-top: 52px; border-radius: 12px; padding-block: 16px; }
+.demo-label { margin-top: 18px; border-radius: 12px; padding-block: 14px; }
 
 .sheets { padding: 0 20px 20vh; }
 .sheet { position: sticky; top: 9vh; margin: 0 auto 26vh; width: min(1180px, 100%); }
@@ -119,6 +122,7 @@ details p { padding: 0 60px 28px 4px; font-size: 19px; text-wrap: pretty; }
 
 .demo-frame { aspect-ratio: 1240 / 780; --demo-width: 1240; }
 @media (max-width: 1024px), (max-height: 540px) {
+  .nav { position: absolute; translate: none; background: transparent; box-shadow: none; pointer-events: none; }
   .show { padding: 0 0 40px; }
   .demo {
     display: grid;
@@ -136,7 +140,7 @@ details p { padding: 0 60px 28px 4px; font-size: 19px; text-wrap: pretty; }
   .demo-frame { --demo-width: 0; aspect-ratio: auto; min-height: 0; }
   .demo-caption, .demo-label { width: 100%; padding: 6px 8px; text-wrap: balance; }
   .demo-caption { margin-top: 8px; font-size: 17px; line-height: 1.15; border-radius: 10px 10px 0 0; }
-  .demo-label { padding-top: 0; font-size: 13px; line-height: 1.25; border-radius: 0 0 10px 10px; }
+  .demo-label { margin-top: 0; padding-top: 0; font-size: 13px; line-height: 1.25; border-radius: 0 0 10px 10px; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .demo { padding-block: 4px; grid-template-rows: auto minmax(180px, 1fr) auto; grid-template-columns: 1fr 1fr; }

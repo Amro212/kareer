@@ -112,6 +112,38 @@ test('theme toggle switches the homepage between light and dark', async ({ page 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
+test('desktop navigation hides on descent and returns on an opaque row', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?theme=light');
+  const nav = page.locator('.nav');
+  await page.evaluate(() => window.scrollTo(0, 480));
+  await expect(nav).not.toBeInViewport();
+  await page.evaluate(() => window.scrollBy(0, -80));
+  await expect(nav).toBeInViewport({ ratio: 1 });
+  await expect(nav).toHaveCSS('background-color', 'rgb(220, 220, 203)');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(nav).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
+test('desktop demo captions and rewrite controls clear the adjacent text', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#demo');
+  const caption = await page.locator('.demo-caption').boundingBox();
+  const label = await page.locator('.demo-label').boundingBox();
+  expect(label.y).toBeGreaterThan(caption.y + caption.height);
+
+  const job = page.frameLocator('.demo-frame iframe').frameLocator('.stage iframe');
+  const answer = job.locator('#reliable');
+  await answer.scrollIntoViewIfNeeded();
+  await answer.focus();
+  const toolbar = job.locator('#kareer-inline-rewrite');
+  await toolbar.locator('select').focus();
+  const question = await job.locator('label[for="reliable"]').boundingBox();
+  const controls = await toolbar.boundingBox();
+  expect(controls.y).toBeGreaterThan(question.y + question.height);
+  expect(controls.y + controls.height).toBeLessThan((await answer.boundingBox()).y);
+});
+
 test('the real extension demo loads on the homepage', async ({ page }) => {
   await page.goto('/');
   await page.locator('#demo').scrollIntoViewIfNeeded();

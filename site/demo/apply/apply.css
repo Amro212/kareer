@@ -18,6 +18,8 @@ h2:first-child { margin-top: 0; }
 .field { position: relative; margin-bottom: 15px; }
 label { display: block; margin-bottom: 5px; font-size: 15px; font-weight: 600; line-height: 1.3; }
 input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: 16px/1.45 'DM Sans', sans-serif; }
+/* Reserve the toolbar row even when focus moves from the answer to Writing style. */
+@media (width > 1024px) { .field:has(textarea) label { margin-bottom: 42px; } }
 textarea { min-height: 128px; resize: vertical; }
 .arrived { animation: arrived 1.1s ease-out; }
 @keyframes arrived { 0% { background: var(--flash); border-color: var(--accent); } }

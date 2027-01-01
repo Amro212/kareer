@@ -190,5 +190,20 @@ function mountDemo(demo) {
 }
 for (const demo of document.querySelectorAll('[data-demo]')) mountDemo(demo);
 
+const nav = document.querySelector('.nav');
+if (nav) {
+  let lastY = scrollY;
+  const updateNav = () => {
+    const y = Math.max(0, scrollY);
+    nav.classList.toggle('scrolled', y > 8);
+    if (y > 64 && Math.abs(y - lastY) < 8) return;
+    nav.classList.toggle('away', y > 64 && y > lastY);
+    lastY = y;
+  };
+  updateNav();
+  addEventListener('scroll', updateNav, { passive: true });
+  nav.addEventListener('focusin', () => nav.classList.remove('away'));
+}
+
 const brand = document.querySelector('.brand');
 if (brand?.getAttribute('href') === '#main') brand.addEventListener('click', event => { event.preventDefault(); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); });
