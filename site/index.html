@@ -42,9 +42,9 @@
 <link rel="stylesheet" href="/landing/style.css">
 </head>
 <body>
-  {{nav.html}}
-  <div class="page-scroll">
-<main id="main" tabindex="-1">
+{{nav.html}}
+<canvas class="backdrop" id="storm" aria-hidden="true"></canvas>
+<main id="main">
   <section class="hero">
     <div class="eye">
       <h1><span class="line"><span class="slam">Stop</span> <span class="slam">retyping</span></span> <span class="line"><span class="slam mark">your life.</span></span></h1>
@@ -150,7 +150,6 @@
   </section>
 </main>
 {{footer.html}}
-  </div>
 <script type="module" src="/landing/main.js"></script>
 </body>
 </html>

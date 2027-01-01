@@ -26,14 +26,9 @@ canvas, svg, img { display: block; }
 .backdrop { position: fixed; z-index: 0; inset: 0; width: 100%; height: 100%; height: 100lvh; pointer-events: none; }
 main { position: relative; z-index: 1; overflow-x: clip; }
 
-.nav-row { position: relative; z-index: 2; }
-.nav { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; padding: 10px clamp(16px, 2.6vw, 40px); }
-@media (min-width: 1025px) and (min-height: 541px) and (hover: hover) and (pointer: fine) {
-  body:has(> .page-scroll) { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; overflow: hidden; }
-  .page-scroll { grid-row: 2; overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; }
-  /* The row clips its own controls. Keyboard focus restores it before the next paint. */
-  .nav-row.away:not(:has(:focus-visible)) { height: 0; overflow: clip; }
-}
+.nav { position: fixed; z-index: 50; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; padding: 16px clamp(16px, 2.6vw, 40px); pointer-events: none; transition: translate .4s var(--out); }
+@media (width > 860px) { .nav.away:not(:has(:focus-visible)) { translate: 0 -110%; } }
+.nav > * { pointer-events: auto; }
 .nav nav { display: flex; gap: 4px; }
 .nav nav a { padding: 9px 16px; border-radius: 99px; font-weight: 600; font-size: 17px; text-decoration: none; }
 .brand { display: inline-flex; align-items: center; justify-self: start; gap: 8px; font: 800 28px/1 var(--display); letter-spacing: -.045em; text-decoration: none; }
@@ -101,10 +96,12 @@ details[open]::details-content { height: auto; }
 .footer a:hover { text-decoration: underline; }
 .switcher { margin-top: 26px; gap: 10px 20px; }
 
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
 @media (max-width: 860px) {
   body { font-size: 17px; }
   .nav nav { display: none; }
-  .nav { grid-template-columns: 1fr auto; padding-block: 12px; }
+  .nav { position: absolute; grid-template-columns: 1fr auto; padding-block: 12px; }
   .demo { width: calc(100vw - 24px); }
   .button { padding-inline: 24px; }
 }

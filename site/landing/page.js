@@ -2,8 +2,6 @@ import { chromeStore, firefoxStore } from '../src/browser-stores.ts';
 
 export const root = document.documentElement;
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
-export const desktopNav = matchMedia('(min-width: 1025px) and (min-height: 541px) and (hover: hover) and (pointer: fine)');
-export const pageScroll = document.querySelector('.page-scroll');
 export const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
 export const mix = (a, b, t) => a + (b - a) * t;
 export const smooth = (low, high, value) => { const t = clamp((value - low) / (high - low)); return t * t * (3 - 2 * t); };
@@ -19,10 +17,18 @@ const toggle = document.querySelector('[data-theme-toggle]');
 const nameToggle = () => toggle.setAttribute('aria-label', isDark() ? 'Use light theme' : 'Use dark theme');
 if (toggle) nameToggle();
 toggle?.addEventListener('click', () => {
-  root.dataset.theme = isDark() ? 'light' : 'dark';
-  try { localStorage.setItem('kareer-theme', root.dataset.theme); } catch { /* Storage can be blocked. */ }
-  nameToggle();
-  for (const listener of listeners) listener(isDark());
+  const apply = () => {
+    root.dataset.theme = isDark() ? 'light' : 'dark';
+    try { localStorage.setItem('kareer-theme', root.dataset.theme); } catch { /* Storage can be blocked. */ }
+    nameToggle();
+    for (const listener of listeners) listener(isDark());
+  };
+  if (still.matches || !document.startViewTransition) { apply(); return; }
+  const box = toggle.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+  document.startViewTransition(apply).ready.then(() => root.animate(
+    { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px at ${x}px ${y}px)`] },
+    { duration: 700, easing: 'cubic-bezier(.65,0,.2,1)', pseudoElement: '::view-transition-new(root)' },
+  )).catch(() => {});
 });
 
 const stores = { chrome: chromeStore, firefox: firefoxStore };
@@ -42,7 +48,7 @@ export function loop(element, frame) {
   const wake = () => { if (visible && !id) { last = performance.now(); id = requestAnimationFrame(tick); } };
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; wake(); }, { rootMargin: '10%' }).observe(element);
   // With reduced motion the scene is still, and is redrawn only when the layout or theme changes.
-  addEventListener('scroll', wake, { passive: true }); pageScroll?.addEventListener('scroll', wake, { passive: true }); addEventListener('resize', wake); listeners.add(wake); still.addEventListener('change', wake);
+  addEventListener('scroll', wake, { passive: true }); addEventListener('resize', wake); listeners.add(wake); still.addEventListener('change', wake);
   return wake;
 }
 
@@ -166,43 +172,12 @@ function mountDemo(demo) {
 }
 for (const demo of document.querySelectorAll('[data-demo]')) mountDemo(demo);
 
-const navRow = document.querySelector('.nav-row');
-if (navRow && pageScroll) {
-  let lastY = pageScroll.scrollTop;
-  pageScroll.addEventListener('scroll', () => {
-    if (!desktopNav.matches) return;
-    const nextY = pageScroll.scrollTop;
-    if (nextY > 8 && Math.abs(nextY - lastY) < 8) return;
-    navRow.classList.toggle('away', nextY > 64 && nextY > lastY);
-    // Taking the row out can enlarge the viewport and clamp scrollTop at the bottom.
-    lastY = pageScroll.scrollTop;
-  }, { passive: true });
-  desktopNav.addEventListener('change', () => {
-    navRow.classList.remove('away');
-    lastY = pageScroll.scrollTop;
-  });
-
-  // When focus is outside the reading pane, preserve the document's scroll keys.
-  addEventListener('keydown', event => {
-    if (!desktopNav.matches || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-    const fromBody = event.target === document.body;
-    if (!fromBody && !navRow.contains(event.target)) return;
-    const page = Math.max(1, pageScroll.clientHeight - 32);
-    const steps = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page };
-    if (event.key === 'Home') pageScroll.scrollTop = 0;
-    else if (event.key === 'End') pageScroll.scrollTop = pageScroll.scrollHeight;
-    else if (Object.hasOwn(steps, event.key)) pageScroll.scrollBy(0, steps[event.key]);
-    else if (event.key === ' ' && fromBody) pageScroll.scrollBy(0, event.shiftKey ? -page : page);
-    else return;
-    event.preventDefault();
-  });
+let lastY = scrollY;
+const nav = document.querySelector('.nav');
+if (nav) {
+  addEventListener('scroll', () => { if (Math.abs(scrollY - lastY) < 6) return; nav.classList.toggle('away', scrollY > lastY && scrollY > 260); lastY = scrollY; }, { passive: true });
+  nav.addEventListener('focusin', () => nav.classList.remove('away'));
 }
 
-if (location.pathname === '/' && navRow) {
-  for (const link of navRow.querySelectorAll('nav a')) link.href = link.hash;
-  navRow.querySelector('.brand').addEventListener('click', event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    (desktopNav.matches ? pageScroll : window).scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' });
-  });
-}
+const brand = document.querySelector('.brand');
+if (brand?.getAttribute('href') === '#main') brand.addEventListener('click', event => { event.preventDefault(); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); });
