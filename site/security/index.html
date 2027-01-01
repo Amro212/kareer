@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="en" data-mode="light" data-page="security">
+<html lang="en" data-theme="light" data-page="security">
 <head>
   <meta charset="UTF-8" />
+    <script>
+    {const d=document.documentElement,q=new URLSearchParams(location.search).get('theme');let s;try{s=localStorage.getItem('kareer-theme')}catch{}d.dataset.theme=/^(dark|light)$/.test(q)?q:s||'light';d.classList.add('js')}
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f7f6f0" />
+  <meta name="theme-color" content="#dcdccb" />
   <title>Kareer Security | Data, Credentials, and Vulnerability Reporting</title>
   <meta name="description" content="Learn how Kareer handles application data, protects credentials, and receives private vulnerability reports." />
   <link rel="canonical" href="https://kareer.cc/security/" />
@@ -23,6 +26,7 @@
 </head>
 <body>
   <div id="root"><!--app--></div>
+  {{footer.html}}
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

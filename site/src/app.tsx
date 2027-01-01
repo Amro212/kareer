@@ -1,11 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { TextReveal } from '@/components/ui/text-reveal';
-import { ScrollReveal } from '@/components/scroll-reveal';
 import { Icon } from '@/components/site-icon';
-import { AutofillDemo } from '@/components/autofill-demo';
-import { DocumentStudio } from '@/components/document-studio';
 import privacySections from './privacy-content.json';
 import securitySections from './security-content.json';
 import termsSections from './terms-content.json';
@@ -19,99 +13,21 @@ const github = 'https://github.com/Amro212/kareer';
 const setup = '/setup/';
 
 function Brand() {
-  return <a href="/" className="brand" aria-label="Kareer home"><img src="/assets/kareer-mark.svg" width="31" height="31" alt="" /><span>kareer<span className="brand-period">.</span></span></a>;
+  return <a className="brand" href="/" aria-label="Kareer home"><svg viewBox="0 0 100 100" aria-hidden="true"><path fillRule="evenodd" d="M41.1 12.3 29.7 12.2 28.8 12.5 9.8 31 9.2 32.1 9 36.8V81.8L9.3 83.6 10.1 85.2 11.4 86.6 13 87.5 14.2 87.8H40.6L41.2 87.6 41.8 86.9 41.9 13.2ZM36 16.1V28.5L35.9 31.7H14.7L14.5 31.5 30.6 16ZM68.6 31.8 42.6 58 69.5 87.4H90.2L64.9 57.8 91 31.8Z"/></svg><span>kareer</span></a>;
 }
 
-function Header({ home }: { home: boolean }) {
-  const [open, setOpen] = useState(false);
-  const base = home ? '' : '/';
-  return <header className="site-header wrap">
-    <Brand />
-    <button className="menu-toggle" aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="main-nav" onClick={() => setOpen(!open)}><Icon name={open ? 'close' : 'menu'} /></button>
-    <nav id="main-nav" className={`navigation ${open ? 'is-open' : ''}`} aria-label="Main navigation" onClick={() => setOpen(false)} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}>
-      <a href={`${base}#how-it-works`}>How it works</a><a href={`${base}#documents`}>Your documents</a><a href={`${base}#faq`}>FAQ</a><a href="/pricing/">Pricing</a>
-      <a className="nav-source" href={github} target="_blank" rel="noopener noreferrer">Source code <Icon name="diagonal" size={14} /></a>
-    </nav>
-    <Button asChild className="nav-install"><a href={setup}>Get Kareer <Icon name="arrow" size={16} /></a></Button>
-  </header>;
-}
-
-function Footer({ showVersion }: { showVersion: boolean }) {
-  const [version, setVersion] = useState('');
-  useEffect(() => {
-    if (!showVersion) return;
-    const controller = new AbortController();
-    fetch('/version.json', { signal: controller.signal }).then(response => response.ok ? response.json() : null).then(data => { if (typeof data?.version === 'string') setVersion(data.version); }).catch(() => { });
-    return () => controller.abort();
-  }, [showVersion]);
-  return <footer className="site-footer wrap" id="open-source">
-    <div><Brand /><p>Free job application autofill<br />for Chrome and Firefox.</p></div>
-    <div className="footer-links"><a href={chromeStore}>Chrome Web Store</a><a href={firefoxStore}>Firefox Add-ons</a><a href={setup}>Install & setup</a><a href="/tools/ats-resume-checker/">ATS Resume Checker</a><a href="/compatibility/">Compatibility</a><a href="/pricing/">Pricing</a><a href="/compare/simplify-alternative/">Kareer vs. Simplify</a><a href="/privacy/">Privacy</a><a href="/security/">Security</a><a href="/terms/">Terms</a><a href="/llms.txt">AI site index</a><a href={github} target="_blank" rel="noopener noreferrer">GitHub <Icon name="diagonal" size={14} /></a><a href={`${github}/issues`} target="_blank" rel="noopener noreferrer">Report a bug</a></div>
-    <div className="footer-note"><span>Made for the other side of the application.</span><span>Source available · FSL-1.1-MIT{version ? ` · v${version}` : ''}</span></div>
-  </footer>;
-}
-
-const faqs: [string, React.ReactNode][] = [
-  ['What does Kareer cost?', <>Local autofill is free. New users can try Kareer AI with {creditCount(credits.trial.credits)} for {credits.trial.days} days. The monthly plan costs {offers.monthly.price}/month for {creditCount(offers.monthly.credits)}. A one-time {offers.pack.price} pack adds {creditCount(offers.pack.credits)} that never expire. See <a href="/pricing/">Kareer pricing and request costs</a>.</>],
-  ['Do I need an AI account?', 'No. Kareer AI activates with a reusable Kareer key that appears in Settings when you start the free trial or pay. No Kareer registration or AI provider account is needed. Developers who build Kareer from source can connect their own OpenRouter key instead. Never paste credentials into this website or a job application.'],
-  ['Which browsers can I use?', <>Kareer is available for desktop Chrome and Firefox. Install from the <a href={chromeStore}>Chrome Web Store</a> or <a href={firefoxStore}>Mozilla Add-ons</a>. The <a href="/setup/#browser">setup guide</a> also covers building from source and loading a local copy.</>],
-  ['Will it work on every application?', <>Kareer has dedicated support for Workday, Greenhouse, Lever, Ashby, and SmartRecruiters, plus a generic form engine. Application forms vary, so some fields may need your attention. See <a href="/compatibility/">tested workflows and limits</a>.</>],
-  ['Does my résumé leave my browser?', <>Your profile and documents are stored locally. Employers receive the information you submit or attach. If you use optional Kareer AI, relevant context goes through Kareer’s gateway to OpenRouter and its provider. See the <a href="/privacy/#ai-transmission">privacy policy</a> for details.</>],
-  ['Why do the stores list health, location, and browsing data?', <>When you use optional Kareer AI, requests can include a saved disability disclosure, address or city, and the URL of the current application. Kareer keeps application sessions locally and does not collect device GPS or track your general browsing history. See the <a href="/privacy/#ai-transmission">AI data disclosure</a>.</>],
-  ['Does Kareer submit applications for me?', 'Auto Submit is off by default. You choose the jobs, review each answer and submit the application yourself. On multi-step forms, turn off Auto Continue in Settings to review each page before moving on. You can also enable Auto Submit there.'],
-];
-
-function Home() {
-  const [run, setRun] = useState(0);
-  const [headlinePhase, setHeadlinePhase] = useState<'waiting' | 'playing' | 'done'>('waiting');
-  const [demoDone, setDemoDone] = useState(false);
-  const [copyDone, setCopyDone] = useState(false);
-  useEffect(() => {
-    if (document.documentElement.dataset.entrances === 'pending') document.documentElement.dataset.entrances = 'ready';
-  }, []);
-  const startDemo = () => {
-    setRun(value => value + 1);
-    document.getElementById('demo')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
-  };
+function Header() {
   return <>
-    <section className="hero wrap" aria-labelledby="hero-title">
-      <div className="hero-copy">
-        <TextReveal as="h1" id="hero-title" className="hero-heading" text="Autofill job applications for free." split="line" variant="fold" duration={760} stagger={100} onRevealStateChange={setHeadlinePhase} />
-        <div className="hero-side">
-          <ScrollReveal active={demoDone} duration={0.22} onComplete={() => setCopyDone(true)}><div data-hero-stage="copy">
-            <p className="hero-description">Kareer fills out the form from your saved profile. Review every answer, make edits and submit when you’re ready.</p>
-            <p className="hero-explanation">Need help writing? Try Kareer AI free. A one-time <strong>{offers.pack.price}</strong> purchase gives you {creditCount(offers.pack.credits)} for answers, résumés and cover letters.</p>
-          </div></ScrollReveal>
-          <ScrollReveal active={copyDone} duration={0.2}><div data-hero-stage="buttons">
-            <div className="hero-actions">
-              <Button asChild size="lg" className="lime-button"><a href={setup}>Get Kareer free <Icon name="arrow" size={18} /></a></Button>
-              <button type="button" className="text-link" onClick={startDemo}>Try the demo <Icon name="play" size={17} /></button>
-            </div>
-            <p className="browser-availability">Available on <a href={chromeStore}>Chrome</a> and <a href={firefoxStore}>Firefox</a>.</p>
-            <div className="hero-reassurance"><Icon name="lock" size={15} /><span>Your profile is stored in your browser. No account required.</span></div>
-          </div></ScrollReveal>
-        </div>
+    <a className="skip" href="#main">Skip to content</a>
+    <header className="nav">
+      <Brand />
+      <nav aria-label="Page"><a href="/#demo">Demo</a><a href="/#documents">Résumés</a><a href="/#pricing">Pricing</a><a href="/#faq">FAQ</a></nav>
+      <div className="nav-end">
+        <button className="theme" type="button" data-theme-toggle aria-label="Use dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><mask id="moon"><rect width="24" height="24" fill="#fff"/><circle className="moon-bite" cx="25" cy="3" r="8" fill="#000"/></mask><circle className="sun" cx="12" cy="12" r="5" mask="url(#moon)"/><g className="rays"><path d="M12 1.5v2.6M12 19.9v2.6M1.5 12h2.6M19.9 12h2.6M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></g></svg></button>
+        <a className="button small nav-install" data-install href={setup}>Get Kareer free</a>
       </div>
-      <ScrollReveal active={headlinePhase !== 'waiting'} onComplete={() => setDemoDone(true)}><div className="hero-demo-entrance" data-hero-stage="demo"><AutofillDemo run={run} onStart={startDemo} /></div></ScrollReveal>
-    </section>
-    <section className="compatibility wrap" id="supported-sites" aria-label="Supported application platforms"><a className="text-link" href="/compatibility/">See tested application platforms <Icon name="arrow" size={16} /></a><div className="ats-list"><span>Workday</span><span>Greenhouse</span><span>Lever</span><span>Ashby</span><span>SmartRecruiters</span></div></section>
-    <section className="benefits-section wrap" id="how-it-works">
-      <div className="section-intro"><h2>How Kareer fills job applications</h2><p>Choose a job and open the application in your browser. Kareer works directly on the employer’s form.</p></div>
-      <div className="benefits-grid" id="features"><ScrollReveal><div className="repetition-graphic" aria-hidden="true"><div className="repeat-slip slip-one"><span>FULL NAME</span><b>Alex Morgan</b><span className="repeat-comment">typed this already.</span></div><div className="repeat-slip slip-two"><span>FULL NAME</span><b>Alex Morgan</b><span className="repeat-comment">and here.</span></div><div className="repeat-slip slip-three"><span>FULL NAME</span><b>Alex Morgan</b><span className="repeat-comment">yep, here too.</span></div><div className="one-profile"><Icon name="check" size={20} /> One saved profile.</div></div></ScrollReveal><div className="benefit-list"><ScrollReveal><article><span className="benefit-symbol"><Icon name="file" /></span><div><h3>Save your details once</h3><p>Reuse your contact information, education and work history across supported job sites for free.</p></div></article></ScrollReveal><ScrollReveal delay={0.08}><article><span className="benefit-symbol"><Icon name="sparkles" /></span><div><h3>Draft answers for the role</h3><p>For open-ended questions, optional Kareer AI uses your experience and the job description to draft an answer you can edit.</p></div></article></ScrollReveal><ScrollReveal delay={0.16}><article><span className="benefit-symbol"><Icon name="shield" /></span><div><h3>Check each answer before you apply</h3><p>See where each answer came from. Kareer flags guesses and missing details. You can correct them on the form. Auto Submit is off by default.</p></div></article></ScrollReveal></div></div>
-    </section>
-    <section className="documents-section" id="documents"><div className="wrap documents-layout"><ScrollReveal><div className="documents-copy"><h2>Tailor your résumé and cover letter</h2><p>Kareer AI drafts both documents from your profile and the job posting. Check the details and edit the wording before you download. Try switching roles in the example.</p><ul className="check-list"><li><Icon name="check" size={17} />Grounded in your saved profile</li><li><Icon name="check" size={17} />Editable drafts, saved locally</li><li><Icon name="check" size={17} />Download as PDF or Word</li></ul><a className="text-link" href="/guides/tailor-resume-and-cover-letter/">Read the tailoring guide <Icon name="arrow" /></a></div></ScrollReveal><ScrollReveal delay={0.12}><div className="document-entrance"><DocumentStudio /></div></ScrollReveal></div></section>
-    <section className="cost-section wrap" id="install"><div className="cost-copy">
-      <h2>AI help without a monthly bill</h2>
-      <p>Autofill from your profile is free. For tailored documents and answers, try {creditCount(credits.trial.credits)} free for {credits.trial.days} days.</p>
-      <p>Pay {offers.pack.price} once for {creditCount(offers.pack.credits)} that never expire. That’s enough to draft a résumé and cover letter for {Math.floor(offers.pack.credits / (2 * credits.costs.document))} jobs if you use the whole pack for first drafts.</p>
-      <div className="cost-links">
-        <a href="/pricing/" className="text-link">See pricing <Icon name="arrow" /></a>
-        <a href="/compare/simplify-alternative/" className="text-link">Compare with Simplify+ <Icon name="arrow" /></a>
-      </div>
-    </div><ScrollReveal delay={0.08}><div className="cost-receipt"><div className="receipt-heading"><Brand /><span>KAREER AI PRICING</span></div><div className="receipt-row"><span>{offers.monthly.credits.toLocaleString('en-US')} monthly credits</span><strong>{offers.monthly.price}/month</strong></div><div className="receipt-row"><span>{offers.pack.credits} non-expiring credits</span><strong>{offers.pack.price} once</strong></div><div className="receipt-row"><span>Local features</span><strong>Free</strong></div><div className="receipt-row"><span>{credits.trial.credits} trial credits</span><strong>Free</strong></div><p>A completed autofill AI request uses {creditCount(credits.costs.autofill)}. Drafting a résumé or cover letter uses {creditCount(credits.costs.document)}. A run can make multiple requests. Monthly credits expire each paid billing period; packs never expire. Kareer never buys extra credits automatically.</p><p>Plans are purchased in the extension. Taxes may apply. All sales are final except where required by law. See the <a href="/terms/">Terms of Service</a> before purchase.</p><div className="receipt-footer"><Icon name="check" size={17} /> No Kareer account. Reusable activation key.</div></div></ScrollReveal></section>
-    <section className="privacy-section" id="privacy"><div className="wrap privacy-summary"><div className="privacy-heading"><Icon name="lock" size={35} /><h2>Local-first.<br />Clear about what leaves.</h2></div><div><p>Your profile and files live in your browser. Kareer AI sends relevant context through Kareer’s gateway to OpenRouter and its provider; a self-built copy using your own key sends it directly. The gateway retains payment and request accounting metadata, never prompt bodies or generated content.</p><a href="/privacy/" className="text-link">Read the privacy policy <Icon name="arrow" /></a></div></div></section>
-    <section className="faq-section wrap" id="faq"><div><h2>Kareer FAQ</h2><a href={`${github}/issues`} className="text-link">Ask us on GitHub <Icon name="diagonal" size={16} /></a></div><div className="faq-list">{faqs.map(([question, answer]) => <details key={question} name="kareer-faq"><summary>{question}<Icon name="plus" size={18} /></summary><p>{answer}</p></details>)}</div></section>
-    <section className="closing-section wrap"><div className="closing-rule" /><ScrollReveal><div><h2>Start your next application<br /><span>with free autofill.</span></h2><Button asChild size="lg" className="lime-button"><a href={setup}>Get Kareer <Icon name="arrow" /></a></Button><p className="browser-availability">Available on <a href={chromeStore}>Chrome</a> and <a href={firefoxStore}>Firefox</a>.</p><p>Review every answer before you submit.</p></div></ScrollReveal><div className="closing-stamp" aria-hidden="true">LESS BUSYWORK.<br />MORE POSSIBILITY.</div></section>
+    </header>
+    <canvas className="backdrop" id="storm" aria-hidden="true"></canvas>
   </>;
 }
 
@@ -124,13 +40,13 @@ function Setup() {
         <div className="browser-install-card">
           <h3>Google Chrome</h3>
           <p>Open the Chrome Web Store, choose Add to Chrome, then pin Kareer to your toolbar.</p>
-          <Button asChild className="lime-button"><a href={chromeStore}>Add to Chrome <Icon name="arrow" size={17} /></a></Button>
+          <a className="button" href={chromeStore}>Add to Chrome</a>
           <p className="helper-text">Chrome Web Store · automatic updates</p>
         </div>
         <div className="browser-install-card">
           <h3>Mozilla Firefox</h3>
           <p>Open Mozilla Add-ons, choose Add to Firefox, confirm the permissions prompt, then pin Kareer to your toolbar.</p>
-          <Button asChild className="lime-button"><a href={firefoxStore}>Add to Firefox <Icon name="arrow" size={17} /></a></Button>
+          <a className="button" href={firefoxStore}>Add to Firefox</a>
           <p className="helper-text">Mozilla Add-ons · automatic updates</p>
         </div>
       </div>
@@ -197,7 +113,7 @@ function Pricing() {
       </table>
     </div>
     <div className="comparison-actions">
-      <Button asChild className="lime-button"><a href={setup}>Get Kareer <Icon name="arrow" size={16} /></a></Button>
+      <a className="button" href={setup}>Get Kareer</a>
       <a className="text-link" href="/compare/simplify-alternative/">Compare with Simplify+</a>
       <a className="text-link" href="/pricing.md">Pricing in Markdown</a>
     </div>
@@ -253,7 +169,7 @@ function Security() {
   </div>;
 }
 
-export function App({ page = 'home', children }: { page?: string; children?: ReactNode }) {
-  const home = page === 'home';
-  return <TooltipProvider><a className="skip-link" href="#main">Skip to content</a><Header home={home} /><main id="main">{page === 'ats-resume-checker' ? children : home ? <Home /> : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found wrap"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><Button asChild className="lime-button"><a href="/">Back to Kareer <Icon name="arrow" /></a></Button></section>}</main><Footer showVersion={page !== 'ats-resume-checker'} /></TooltipProvider>;
+export function App({ page = 'setup', children }: { page?: string; children?: ReactNode }) {
+  useEffect(() => { void import('./storm-shell'); }, []);
+  return <><Header /><main id="main">{page === 'ats-resume-checker' ? children : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><a className="button" href="/">Back to Kareer</a></section>}</main></>;
 }

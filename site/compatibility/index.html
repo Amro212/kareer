@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="en" data-mode="light" data-page="compatibility">
+<html lang="en" data-theme="light" data-page="compatibility">
 <head>
   <meta charset="UTF-8" />
+    <script>
+    {const d=document.documentElement,q=new URLSearchParams(location.search).get('theme');let s;try{s=localStorage.getItem('kareer-theme')}catch{}d.dataset.theme=/^(dark|light)$/.test(q)?q:s||'light';d.classList.add('js')}
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f7f6f0" />
+  <meta name="theme-color" content="#dcdccb" />
   <title>Job Application Autofill Compatibility | Kareer</title>
   <meta name="description" content="See what Kareer can fill on Workday, Greenhouse, Lever, Ashby, SmartRecruiters, and standard web forms. Check tested workflows and limits before installing." />
   <link rel="canonical" href="https://kareer.cc/compatibility/" />
@@ -19,6 +22,7 @@
 </head>
 <body>
   <div id="root"><!--app--></div>
+  {{footer.html}}
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

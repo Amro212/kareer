@@ -1,17 +1,22 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 const offers = JSON.parse(readFileSync(new URL('../../src/core/offers.json', import.meta.url), 'utf8'));
 const credits = JSON.parse(readFileSync(new URL('../../src/core/credits.json', import.meta.url), 'utf8'));
+
+const publicRoutes = ['/setup/', '/compatibility/', '/pricing/', '/privacy/', '/security/', '/terms/',
+  '/tools/ats-resume-checker/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/'];
 
 test('SEO pages expose their core content without scripts', async ({ browser, baseURL, request }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   try {
     const page = await context.newPage();
     await page.goto('/');
-    await expect(page.locator('h1')).toHaveText('Autofill job applications for free.');
-    await expect(page.locator('.hero-explanation')).toContainText(offers.pack.price);
-    await expect(page.locator('.cost-copy')).toContainText(String(Math.floor(offers.pack.credits / (2 * credits.costs.document))));
+    await expect(page.locator('h1')).toHaveText('Stop retyping your life.');
+    await expect(page.locator('.hero .lede')).toContainText('Kareer fills in job applications from one saved profile');
     const faq = page.locator('#faq details').filter({ hasText: 'What does Kareer cost?' });
     await expect(faq.locator('p')).toContainText(offers.monthly.price);
     await faq.locator('summary').focus();
@@ -23,8 +28,7 @@ test('SEO pages expose their core content without scripts', async ({ browser, ba
     expect(app.alternateName).toBe('Kareer – Job Application Autofill');
     expect(app.sameAs).toContain('https://github.com/Amro212/kareer');
 
-    await expect(page.getByRole('link', { name: 'See tested application platforms' })).toHaveAttribute('href', '/compatibility/');
-    await expect(page.getByRole('link', { name: 'Read the tailoring guide' })).toHaveAttribute('href', '/guides/tailor-resume-and-cover-letter/');
+    await expect(page.getByRole('link', { name: 'See what we tested' })).toHaveAttribute('href', '/compatibility/');
     await page.goto('/compatibility/');
     const matrix = page.getByRole('table');
     for (const platform of ['Workday', 'Greenhouse', 'Lever', 'Ashby', 'SmartRecruiters', 'Generic forms']) {
@@ -89,203 +93,96 @@ test('purchase return and legacy link direct buyers to verification in the exten
   }
 });
 
-test('hero heading, explanation and install link are visible before hydration', async ({ page }) => {
+test('homepage heading, demo and install links are present', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  let release;
-  const blocked = new Promise(resolve => { release = resolve; });
-  await page.route('**/assets/main-*.js', async route => { await blocked; await route.continue(); });
-  const loaded = page.goto('/');
-  try {
-    const hero = page.locator('.hero');
-    await expect(hero.getByRole('heading', { name: 'Autofill job applications for free.' })).toBeVisible();
-    await expect(hero.locator('#hero-title [data-reveal-visual]')).toBeVisible();
-    await expect(hero.locator('[data-hero-stage="copy"]')).toHaveCSS('opacity', '1');
-    await expect(hero.locator('[data-hero-stage="buttons"]')).toHaveCSS('opacity', '1');
-    await expect(hero.locator('.hero-actions').getByRole('link', { name: 'Get Kareer' })).toBeVisible();
-  } finally {
-    release();
-    await loaded;
-  }
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Stop retyping your life.' })).toBeVisible();
+  await expect(page.locator('#storm')).toHaveCount(1);
+  await expect(page.locator('#demo')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Watch it fill a form' })).toHaveAttribute('href', '#demo');
+  await expect(page.locator('.nav .button')).toHaveAttribute('href', /setup|chromewebstore|addons.mozilla/);
 });
 
-test('mobile install link is ready when the demo starts below the fold', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 500 });
-  await page.goto('/');
-  await expect(page.locator('.hero-demo-entrance')).not.toBeInViewport();
-  await expect(page.locator('[data-hero-stage="buttons"]')).toHaveAttribute('data-scroll-reveal', 'done');
-  await expect(page.locator('.hero-actions').getByRole('link', { name: 'Get Kareer' })).toBeVisible();
+test('theme toggle switches the homepage between light and dark', async ({ page }) => {
+  await page.goto('/?theme=light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Use dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Use light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
-test('the hero folds its headline lines, then reveals the demo, copy and buttons in sequence', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.addInitScript(() => {
-    window.heroStages = [];
-    window.heroFolded = false;
-    new MutationObserver(records => {
-      for (const { target, attributeName } of records) {
-        if (attributeName === 'style') {
-          if (target.matches('#hero-title [data-reveal-line]') && Number.parseFloat(target.style.getPropertyValue('--reveal-fold')) < -1) window.heroFolded = true;
-          continue;
-        }
-        const name = target.id === 'hero-title' ? 'headline' : target.dataset.heroStage;
-        const phase = target.getAttribute(attributeName);
-        if (name) window.heroStages.push(`${name}:${phase}`);
-      }
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-reveal-state', 'data-scroll-reveal', 'style'] });
-  });
-  await page.goto('/');
-  const lines = page.locator('#hero-title [data-reveal-line]');
-  await expect.poll(() => lines.count()).toBeGreaterThan(1);
-  const buttons = page.locator('[data-hero-stage="buttons"]');
-  await expect(buttons).toHaveAttribute('data-scroll-reveal', 'done');
-  expect(await page.evaluate(() => window.heroFolded)).toBe(true);
-  const stages = await page.evaluate(() => window.heroStages);
-  let previous = -1;
-  for (const stage of ['headline:playing', 'demo:playing', 'demo:done', 'copy:playing', 'copy:done', 'buttons:playing', 'buttons:done']) {
-    const index = stages.indexOf(stage);
-    expect(index, stage).toBeGreaterThan(previous);
-    previous = index;
-  }
-
+test('desktop navigation hides on descent and returns on an opaque row', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.reload();
-  await expect(lines.first()).toHaveCSS('transform', 'none');
-  await expect(buttons).toHaveCSS('opacity', '1');
-  await expect(buttons).toHaveAttribute('data-scroll-reveal', 'done');
-  expect(await page.evaluate(() => window.heroStages.some(stage => stage.endsWith(':playing')))).toBe(false);
+  await page.goto('/?theme=light');
+  const nav = page.locator('.nav');
+  await page.evaluate(() => window.scrollTo(0, 480));
+  await expect(nav).not.toBeInViewport();
+  await page.evaluate(() => window.scrollBy(0, -80));
+  await expect(nav).toBeInViewport({ ratio: 1 });
+  await expect(nav).toHaveCSS('background-color', 'rgb(220, 220, 203)');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(nav).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
 
-test('a failed script load keeps prerendered install content readable', async ({ page }) => {
-  await page.route('**/assets/main-*.js', route => route.abort());
-  await page.goto('/');
-  await expect(page.locator('#hero-title [data-reveal-visual]')).toBeVisible();
-  await expect(page.locator('[data-hero-stage="buttons"]')).toHaveCSS('opacity', '1');
+test('desktop demo captions and rewrite controls clear the adjacent text', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#demo');
+  const caption = await page.locator('.demo-caption').boundingBox();
+  const label = await page.locator('.demo-label').boundingBox();
+  expect(label.y).toBeGreaterThan(caption.y + caption.height);
+
+  const job = page.frameLocator('.demo-frame iframe').frameLocator('.stage iframe');
+  const answer = job.locator('#reliable');
+  await answer.scrollIntoViewIfNeeded();
+  await answer.focus();
+  const toolbar = job.locator('#kareer-inline-rewrite');
+  await toolbar.locator('select').focus();
+  const question = await job.locator('label[for="reliable"]').boundingBox();
+  const controls = await toolbar.boundingBox();
+  expect(controls.y).toBeGreaterThan(question.y + question.height);
+  expect(controls.y + controls.height).toBeLessThan((await answer.boundingBox()).y);
 });
 
-test('linked buttons retain accessible text contrast on hover and keyboard focus', async ({ page }) => {
+test('the real extension demo loads on the homepage', async ({ page }) => {
   await page.goto('/');
-  const contrast = locator => locator.evaluate(element => {
-    const context = document.createElement('canvas').getContext('2d');
-    context.canvas.width = context.canvas.height = 1;
-    const luminance = color => {
-      context.clearRect(0, 0, 1, 1);
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map(value => {
-        const channel = value / 255;
-        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const style = getComputedStyle(element);
-    const foreground = luminance(style.color);
-    const background = luminance(style.backgroundColor);
-    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-  });
-  for (const selector of ['.nav-install', '.closing-section a.v-btn']) {
-    const button = page.locator(selector);
-    await button.hover();
-    await expect.poll(() => contrast(button)).toBeGreaterThanOrEqual(4.5);
-    await page.mouse.move(0, 0);
-    await button.focus();
-    await expect.poll(() => contrast(button)).toBeGreaterThanOrEqual(4.5);
+  await page.locator('#demo').scrollIntoViewIfNeeded();
+  await expect(page.locator('.demo-frame iframe')).toHaveCount(1, { timeout: 15000 });
+  await expect(page.locator('.demo-label')).toContainText('This is the real Kareer extension.');
+});
+
+async function openDemoForResize(page, width, height) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width, height });
+  await page.goto('/#demo');
+  // Avoid re-rendering the decorative WebGL background for every resize in software.
+  await page.addStyleTag({ content: '#storm { display: none }' });
+}
+
+test('the tailored document stays in view across laptop, tablet and phone layouts', async ({ page }) => {
+  test.setTimeout(60000);
+  await openDemoForResize(page, 1102, 720);
+  const scene = page.locator('[data-scene="documents"]');
+  await scene.click();
+  const docs = page.frameLocator('.demo-frame iframe').frameLocator('iframe[title="Kareer applications and documents"]');
+  const firstParagraph = docs.locator('#document-editor p').first();
+  await expect(firstParagraph).toBeInViewport({ ratio: 0.95, timeout: 25000 });
+  await expect(scene).not.toHaveClass(/playing/);
+
+  // Check actual text through both iframes without scrolling it into view in the test.
+  for (const [width, height] of [
+    [1440, 900], [1280, 720], [1025, 541], [1024, 768], [844, 390], [320, 568], [393, 659],
+    [1024, 541], [1024, 640], [1024, 900], [1102, 390], [1102, 720],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(docs.locator('#paper-header')).toBeInViewport({ ratio: 0.95 });
+    await expect(firstParagraph).toBeInViewport({ ratio: 0.95 });
   }
-});
 
-test('fictional autofill demo completes, explains answers and replays without AI requests', async ({ page, baseURL }) => {
-  const externalRequests = [];
-  const pageErrors = [];
-  const siteOrigin = new URL(baseURL).origin;
-  page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('request', request => {
-    if (new URL(request.url()).origin !== siteOrigin) externalRequests.push(request.url());
-  });
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Autofill job applications for free.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Try the demo', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Ready for your review' })).toBeVisible({ timeout: 15000 });
-  await page.getByRole('button', { name: 'Explain answer: Why do you want to work at Northwind Labs?' }).click();
-  await expect(page.locator('#answer-explanation')).toContainText('Drafted from your Campus Collective role and the job description');
-  expect(await page.evaluate(() => {
-    const stamp = document.querySelector('.completion-stamp').getBoundingClientRect();
-    const action = document.querySelector('.panel-action').getBoundingClientRect();
-    return stamp.bottom <= action.top || stamp.top >= action.bottom || stamp.right <= action.left || stamp.left >= action.right;
-  }), 'Completion stamp must leave the replay control clear').toBe(true);
-  await page.getByRole('button', { name: 'Replay demo' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Ready for your review' })).toBeVisible({ timeout: 15000 });
-  expect(externalRequests).toEqual([]);
-  expect(pageErrors).toEqual([]);
-});
-
-test('demo shows all five answer states, completes the parsed row, adds a second row and resolves the unresolved field', async ({ page }) => {
-  await page.goto('/');
-  const demo = page.locator('#demo');
-  await expect(demo.locator('.ats-row')).toHaveCount(1);
-  await expect(demo.locator('[data-field="exp1-title"] .ats-value')).toHaveText('Student Developer');
-  await page.getByRole('button', { name: 'Autofill Workday-style form' }).click();
-  await expect(demo.locator('[data-field="heard"]')).toHaveAttribute('data-state', 'unresolved', { timeout: 15000 });
-  await expect(demo.locator('[data-field="heard"]')).toHaveAttribute('data-state', 'guessed', { timeout: 5000 });
-  await expect(page.getByRole('status').filter({ hasText: 'Ready for your review' })).toBeVisible();
-  await expect(demo.locator('.ats-row')).toHaveCount(2);
-  await expect(demo.locator('[data-field="exp2-title"] .ats-value')).toHaveText('IT Help Desk Assistant');
-  for (const [state, count] of [['saved', 12], ['verified', 9], ['inferred', 1], ['guessed', 1], ['unresolved', 0]]) {
-    await expect(demo.locator(`.panel-counts [data-kind="${state}"] b`)).toHaveText(String(count));
-  }
-  await demo.locator('.review-first').getByRole('button', { name: /How did you hear about this role/ }).click();
-  await expect(page.locator('#answer-explanation')).toContainText('Unresolved after the first pass');
-  await page.getByRole('button', { name: 'Explain answer: Role description' }).first().click();
-  await page.getByRole('button', { name: 'See the source in Profile' }).click();
-  await expect(demo.locator('.record-list [data-source]')).toContainText('Campus Collective');
-});
-
-test('document studio reframes the same saved facts for each fictional posting', async ({ page }) => {
-  await page.goto('/');
-  const studio = page.locator('.document-studio');
-  await studio.scrollIntoViewIfNeeded();
-  await expect(studio.locator('.document-meta-label [aria-hidden="false"]')).toContainText('NORTHWIND LABS');
-  await studio.getByRole('button', { name: /Civic Transit/ }).click();
-  await expect(studio.getByRole('button', { name: /Civic Transit/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(studio.locator('.document-meta-label [aria-hidden="false"]')).toContainText('CIVIC TRANSIT');
-  await expect(studio.locator('.tailoring-veil')).toHaveCount(0);
-  await expect(studio.locator('[data-state="active"] .document-body[aria-hidden="false"] .document-role').first()).toContainText('IT Help Desk Assistant');
-  await expect(studio.locator('mark.tailored').filter({ hasText: 'Wrote step-by-step guides' })).toBeVisible();
-  await studio.getByRole('tab', { name: 'Cover letter', exact: true }).click();
-  await expect(studio.locator('[data-state="active"] .document-body[aria-hidden="false"]')).toContainText('Dear Civic Transit hiring team');
-});
-
-for (const width of [1440, 600, 390]) test(`switching document tabs and postings keeps the document layout fixed at ${width}px`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 1000 });
-  await page.goto('/');
-  await page.evaluate(() => document.fonts.ready);
-  const studio = page.locator('.document-studio');
-  await page.locator('.documents-copy').scrollIntoViewIfNeeded();
-  await expect(page.locator('.documents-copy')).toHaveAttribute('data-scroll-reveal', 'done');
-  await studio.scrollIntoViewIfNeeded();
-  await expect(page.locator('.document-entrance')).toHaveAttribute('data-scroll-reveal', 'done');
-  const heading = page.locator('.documents-copy h2');
-  const top = () => heading.evaluate(element => Math.round(element.getBoundingClientRect().top + scrollY));
-  const before = await top();
-  const height = await studio.evaluate(element => element.offsetHeight);
-  await page.evaluate(() => {
-    const element = document.querySelector('.documents-copy h2');
-    const studio = document.querySelector('.document-studio');
-    window.__headingTops = [];
-    window.__studioHeights = [];
-    const sample = () => {
-      window.__headingTops.push(Math.round(element.getBoundingClientRect().top + scrollY));
-      window.__studioHeights.push(studio.offsetHeight);
-      window.__documentSampleFrame = requestAnimationFrame(sample);
-    };
-    sample();
-  });
-  for (const step of [() => studio.getByRole('tab', { name: 'Cover letter', exact: true }).click(), () => studio.getByRole('tab', { name: 'Résumé', exact: true }).click(), () => studio.getByRole('button', { name: /Civic Transit/ }).click(), () => studio.getByRole('button', { name: /Harbor Health/ }).click(), () => studio.getByRole('button', { name: /Northwind Labs/ }).click()]) {
-    await step();
-    await expect(studio.locator('.tailoring-veil')).toHaveCount(0);
-    await expect.poll(() => studio.locator('[data-motion-surface="soften"]').evaluateAll(elements => elements.every(element => element.style.getPropertyValue('--presence-y') === '0px'))).toBe(true);
-  }
-  await page.evaluate(() => cancelAnimationFrame(window.__documentSampleFrame));
-  expect(new Set(await page.evaluate(() => window.__headingTops))).toEqual(new Set([before]));
-  expect(new Set(await page.evaluate(() => window.__studioHeights))).toEqual(new Set([height]));
+  await docs.getByRole('tab', { name: 'Cover letter' }).click();
+  await docs.getByRole('button', { name: 'Generate cover letter' }).click();
+  await expect(docs.locator('#letter-context')).toBeInViewport({ ratio: 0.95, timeout: 15000 });
+  await expect(firstParagraph).toBeInViewport({ ratio: 0.95 });
 });
 
 test('pricing credit estimator gives a labeled range and a plan fit', async ({ page }) => {
@@ -343,8 +240,9 @@ test('setup, privacy, security and terms are directly accessible static pages', 
 
 test('pricing lists both plans from the shared offers and explains that purchases start in the extension', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Pricing', exact: true }).click();
-  await expect(page).toHaveURL(/\/pricing\/$/);
+  await page.getByRole('navigation', { name: 'Page' }).getByRole('link', { name: 'Pricing', exact: true }).click();
+  await expect(page).toHaveURL(/\/#pricing$/);
+  await page.goto('/pricing/');
   await expect(page.getByRole('heading', { name: 'Kareer pricing and AI credits' })).toBeVisible();
   await expect(page.locator('.comparison-actions').getByRole('link', { name: 'Get Kareer' })).toHaveAttribute('href', '/setup/');
   await expect(page.locator('#buy-in-extension')).toContainText('All sales are final');
@@ -356,52 +254,41 @@ test('pricing lists both plans from the shared offers and explains that purchase
   await expect(page).toHaveURL(/\/pricing\/$/);
 });
 
-test('mobile navigation, reduced-motion demo and pages fit a narrow viewport', async ({ page }) => {
+test('pages fit a narrow viewport and keep the Paper Storm chrome', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const route of ['/', '/setup/', '/privacy/', '/security/', '/terms/', '/pricing/', '/compatibility/', '/guides/tailor-resume-and-cover-letter/']) {
     await page.goto(route);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `No overflow on ${route}`).toBe(true);
+    await expect(page.locator('.nav')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Use (dark|light) theme/ })).toBeVisible();
   }
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Open navigation' }).click();
-  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
-  await page.getByRole('link', { name: 'How it works', exact: true }).click();
-  await page.getByRole('button', { name: 'Try the demo', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Ready for your review' })).toBeVisible();
 });
 
 test('homepage routes generic install CTAs to setup and links both official stores', async ({ page }) => {
   await page.goto('/');
   const chromeStore = 'https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf';
   const firefoxStore = 'https://addons.mozilla.org/addon/kareer/';
-  for (const selector of ['.nav-install', '.hero-actions a', '.closing-section a.v-btn']) {
-    await expect(page.locator(selector)).toHaveAttribute('href', '/setup/');
-  }
-  for (const [name, url] of [['Chrome', chromeStore], ['Firefox', firefoxStore]]) {
-    await expect(page.locator('.hero-copy .browser-availability').getByRole('link', { name, exact: true })).toHaveAttribute('href', url);
-    await expect(page.locator('.closing-section .browser-availability').getByRole('link', { name, exact: true })).toHaveAttribute('href', url);
-  }
   await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Chrome Web Store' })).toHaveAttribute('href', chromeStore);
   await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Firefox Add-ons' })).toHaveAttribute('href', firefoxStore);
   await page.getByText('Which browsers can I use?', { exact: true }).click();
   await expect(page.locator('#faq').getByRole('link', { name: 'Chrome Web Store' })).toHaveAttribute('href', chromeStore);
   await expect(page.locator('#faq').getByRole('link', { name: 'Mozilla Add-ons' })).toHaveAttribute('href', firefoxStore);
   await expect(page.locator('main')).not.toContainText(/Firefox coming soon|pending review/i);
-  await page.locator('.nav-install').click();
-  await expect(page).toHaveURL(/\/setup\/$/);
-  await expect(page.locator('#browser').getByRole('link', { name: 'Add to Chrome' })).toBeVisible();
-  await expect(page.locator('#browser').getByRole('link', { name: 'Add to Firefox' })).toBeVisible();
 });
 
 test('content and installation links are available without JavaScript', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const page = await context.newPage();
-  for (const [route, heading] of [['/', 'Autofill job applications for free.'], ['/setup/', 'Install and use Kareer'], ['/privacy/', 'Kareer Privacy Policy'], ['/security/', 'Kareer Security'], ['/terms/', 'Kareer Terms of Service'], ['/pricing/', 'Kareer pricing and AI credits']]) {
+  for (const [route, heading] of [['/', 'Stop retyping your life.'], ['/setup/', 'Install and use Kareer'], ['/privacy/', 'Kareer Privacy Policy'], ['/security/', 'Kareer Security'], ['/terms/', 'Kareer Terms of Service'], ['/pricing/', 'Kareer pricing and AI credits']]) {
     await page.goto(route);
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Privacy', exact: true })).toBeVisible();
-    await expect(page.locator('.nav-install')).toHaveAttribute('href', '/setup/');
+    await expect(page.locator('.nav .button')).toHaveAttribute('href', '/setup/');
+    if (route === '/') {
+      await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Chrome Web Store' })).toHaveAttribute('href', 'https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf');
+      await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Firefox Add-ons' })).toHaveAttribute('href', 'https://addons.mozilla.org/addon/kareer/');
+    }
     if (route === '/setup/') {
       await expect(page.locator('#browser').getByRole('link', { name: 'Add to Chrome' })).toHaveAttribute('href', 'https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf');
       await expect(page.locator('#browser').getByRole('link', { name: 'Add to Firefox' })).toHaveAttribute('href', 'https://addons.mozilla.org/addon/kareer/');
@@ -430,7 +317,7 @@ test('robots and sitemap point to the canonical indexable pages', async ({ reque
     expect(html).toContain(`<link rel="canonical" href="${origin}${path}"`);
     expect(html).not.toMatch(/name="robots" content="noindex/);
     expect(html.match(/<h1[ >]/g)).toHaveLength(1);
-    expect(html.match(/data-rendered="true"/g)).toHaveLength(1);
+    if (path !== '/') expect(html.match(/data-rendered="true"/g)).toHaveLength(1);
     titles.add(html.match(/<title>([^<]+)<\/title>/)?.[1]);
     descriptions.add(html.match(/name="description"\s+content="([^"]+)"/)?.[1]);
   }
@@ -440,86 +327,117 @@ test('robots and sitemap point to the canonical indexable pages', async ({ reque
   expect(descriptions.has(undefined)).toBe(false);
 });
 
-test('document tabs, FAQ disclosures and keyboard activation work', async ({ page }) => {
+test('FAQ disclosures open from the homepage', async ({ page }) => {
   await page.goto('/');
-  const letter = page.getByRole('tab', { name: 'Cover letter', exact: true });
-  await letter.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'A proper introduction.' })).toBeVisible();
   await page.getByText('What does Kareer cost?', { exact: true }).click();
-  await expect(page.getByText(`${offers.monthly.price}/month for ${offers.monthly.credits.toLocaleString('en-US')} credits`, { exact: false }).last()).toBeVisible();
+  await expect(page.locator('#faq')).toContainText(`${offers.monthly.price} a month`);
 });
 
-test('scroll entrances animate once without shifting section layout', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.__siteMotionSamples = [];
-    new MutationObserver(records => {
-      for (const record of records) {
-        const element = record.target;
-        if (!(element instanceof HTMLElement)) continue;
-        const value = element.matches('[data-scroll-reveal]') ? element.style.getPropertyValue('--presence-y') : '';
-        if (value && value !== '0px') window.__siteMotionSamples.push({ section: element.closest('section')?.id, value });
+test('footer links and FAQ store links work without scripts on every public page', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  const stores = [
+    'https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf',
+    'https://addons.mozilla.org/addon/kareer/',
+  ];
+
+  const github = 'https://github.com/Amro212/kareer';
+  const expected = [...stores, ...publicRoutes, github, github + '/issues', '/llms.txt'].sort();
+  try {
+    for (const route of ['/', ...publicRoutes, '/purchase/complete/', '/404.html']) {
+      await page.goto(route);
+      const links = page.getByRole('contentinfo').getByRole('link');
+      expect(await links.evaluateAll(nodes => nodes.map(a => a.getAttribute('href')).sort()), route).toEqual(expected);
+      if (route === '/') {
+        await page.getByText('Which browsers can I use?', { exact: true }).click();
+        expect(await page.locator('#faq [data-store]').evaluateAll(nodes => nodes.map(a => a.href))).toEqual(stores);
       }
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'] });
-  });
-  await page.goto('/');
-  const position = () => page.locator('#documents').evaluate(element => Math.round(element.getBoundingClientRect().top + scrollY));
-  const before = await position();
-  await page.locator('#documents').scrollIntoViewIfNeeded();
-  await expect.poll(() => page.evaluate(() => window.__siteMotionSamples.some(sample => sample.section === 'documents'))).toBe(true);
-  await expect.poll(position).toBe(before);
-  await expect.poll(() => page.locator('#documents [data-scroll-reveal]').last().evaluate(element => getComputedStyle(element).getPropertyValue('--presence-y').trim())).toBe('0px');
-  const count = await page.evaluate(() => window.__siteMotionSamples.filter(sample => sample.section === 'documents').length);
-  await page.locator('#faq').scrollIntoViewIfNeeded();
-  await page.locator('#documents').scrollIntoViewIfNeeded();
-  await expect(page.getByRole('tab', { name: 'Résumé', exact: true })).toBeVisible();
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  expect(await position()).toBe(before);
-  expect(await page.locator('#documents [data-scroll-reveal]').last().evaluate(element => getComputedStyle(element).getPropertyValue('--presence-y').trim())).toBe('0px');
-  expect(await page.evaluate(() => window.__siteMotionSamples.filter(sample => sample.section === 'documents').length)).toBe(count);
+    }
+  } finally {
+    await page.close();
+  }
 });
 
-test('the mobile pricing receipt sharpens while it is still fading in', async ({ page }) => {
-  const start = new Date('2026-01-01T00:00:00Z');
-  await page.clock.install({ time: start });
-  await page.clock.pauseAt(new Date(start.getTime() + 1000));
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-entrances', 'ready');
-  const receipt = page.locator('.cost-receipt');
-  await expect(receipt).toHaveAttribute('data-scroll-reveal', 'waiting');
-  const appearance = () => receipt.evaluate(element => {
-    const { opacity, filter } = getComputedStyle(element);
-    return { opacity: Number(opacity), blur: filter === 'none' ? 0 : Number.parseFloat(filter.slice(5)) };
-  });
-  await receipt.evaluate(element => window.scrollTo({
-    top: window.scrollY + element.getBoundingClientRect().top - 360, behavior: 'instant',
-  }));
-  await expect(receipt).toHaveAttribute('data-scroll-reveal', 'playing');
-  await page.clock.runFor(96);
-  expect((await appearance()).blur).toBeGreaterThan(1);
-  await page.clock.runFor(128);
-  const fading = await appearance();
-  expect(fading.opacity).toBeGreaterThan(0.5);
-  expect(fading.opacity).toBeLessThan(0.85);
-  expect(fading.blur).toBeLessThan(0.2);
-  await page.clock.runFor(650);
-  await expect(receipt).toHaveAttribute('data-scroll-reveal', 'done');
-  expect(await appearance()).toEqual({ opacity: 1, blur: 0 });
-});
-
-test('changing to reduced motion settles section entrances immediately', async ({ page }) => {
-  await page.goto('/');
+test('mobile demo controls and submit confirmation stay visible without overlapping', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(() => page.locator('[data-scroll-reveal]').evaluateAll(elements => elements.every(element => {
-    const style = getComputedStyle(element);
-    return style.opacity === '1' && style.translate === 'none' && style.filter === 'none';
-  }))).toBe(true);
-  await page.locator('#documents').scrollIntoViewIfNeeded();
-  await expect(page.getByRole('tab', { name: 'Résumé', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Try the demo', exact: true })).toBeEnabled();
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  expect(await page.locator('#documents [data-scroll-reveal]').evaluateAll(elements => elements.map(element => getComputedStyle(element).getPropertyValue('--presence-y').trim())), 'A preference change must not replay completed sections').toEqual(['0px', '0px']);
+  await page.setViewportSize({ width: 393, height: 659 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const frame = page.locator('.demo-frame');
+  const press = page.locator('#press');
+  const stamp = page.locator('#stamp');
+  for (const width of [393, 320, 430]) {
+    await page.setViewportSize({ width, height: 659 });
+    await expect(page.locator('.demo-frame iframe')).toHaveCount(1);
+    await frame.evaluate(el => {
+      // Keep the nudge and the return in one turn so the frame lands fully in view.
+      window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY);
+      window.scrollBy(0, 100);
+      window.scrollBy(0, -100);
+    });
+    await expect(page.locator('.nav')).not.toBeInViewport();
+    await expect(frame).toBeInViewport({ ratio: 0.99 });
+    expect(await page.locator('.demo-scenes').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await press.evaluate(el => el.scrollIntoView({ block: 'end' }));
+    await press.click();
+    await expect(stamp).toHaveCSS('opacity', '1');
+    await expect(stamp).toBeInViewport({ ratio: 0.99 });
+    const button = await press.boundingBox();
+    const label = await stamp.boundingBox();
+    expect(label.y).toBeGreaterThan(button.y + button.height);
+    expect(Math.abs(label.x + label.width / 2 - width / 2)).toBeLessThan(2);
+  }
 });
+
+test('the live mobile demo keeps the form and review actions in view through rotation', async ({ page }) => {
+  await openDemoForResize(page, 320, 568);
+  const demo = page.locator('[data-demo]');
+  const browser = page.frameLocator('.demo-frame iframe');
+  const job = browser.frameLocator('.stage iframe');
+  await demo.locator('[data-scene="fill"]').click();
+  await expect(job.locator('.kr-wf-badge')).toHaveText('READY FOR REVIEW', { timeout: 20000 });
+  await expect(demo.locator('.playing')).toHaveCount(0);
+
+  for (const [width, height] of [[320, 568], [393, 659], [375, 548], [844, 390], [430, 932]]) {
+    await page.setViewportSize({ width, height });
+    await expect(demo.locator('.demo-scenes')).toBeInViewport({ ratio: 0.99 });
+    await expect(demo.locator('.demo-label')).toBeInViewport({ ratio: 0.99 });
+    await expect(job.locator('#first_name')).toBeInViewport({ ratio: 0.99 });
+    await expect(job.locator('.kr-wf-badge')).toBeInViewport({ ratio: 0.99 });
+    await expect(job.locator('#kr-autofill-btn')).toBeInViewport({ ratio: 0.99 });
+    const form = await job.locator('.application').boundingBox();
+    const panel = await job.locator('.kr-panel').boundingBox();
+    if (width > height) expect(panel.x).toBeGreaterThanOrEqual(form.x + form.width - 1);
+    else expect(panel.y).toBeGreaterThanOrEqual(form.y + form.height - 1);
+  }
+});
+
+for (const theme of ['dark', 'light']) {
+  test(`public pages meet text contrast requirements in ${theme} mode`, async ({ page }) => {
+    test.setTimeout(90000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const route of ['/', ...publicRoutes, '/purchase/complete/', '/404.html']) {
+      await page.goto(`${route}?theme=${theme}`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await page.evaluate(() => {
+        for (const details of document.querySelectorAll('details')) details.open = true;
+      });
+
+      if (route === '/') {
+        // The sheet must have an opaque surface. A background image causes axe
+        // to skip the heading and labels and used to obscure this regression.
+        const sheet = page.locator('.sheet-in').first();
+        const folder = page.locator('.folder');
+        await expect(sheet).toHaveCSS('background-image', 'none');
+        await expect(sheet).toHaveCSS('background-color', await folder.evaluate(el => getComputedStyle(el).backgroundColor));
+        await expect(page.locator('.copies')).toHaveClass(/filled/);
+      }
+
+      await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+      const failures = await page.evaluate(async () => {
+        const { violations } = await window.axe.run({ runOnly: ['color-contrast'] });
+        return violations.flatMap(rule => rule.nodes.map(node => [node.target, node.failureSummary]));
+      });
+      expect.soft(failures, route).toEqual([]);
+    }
+  });
+}

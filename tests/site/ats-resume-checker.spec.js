@@ -139,7 +139,7 @@ test('checker homepage and initial tool load leave file parsers unloaded', async
   const requested = [];
   context.on('request', request => requested.push(request.url()));
   await page.goto('/');
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'ATS Resume Checker' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Stop retyping your life.' })).toBeVisible();
   expect(requested.filter(url => /\/assets\/(?:read-pdf|read-docx|atsResumeChecker)/.test(url))).toEqual([]);
   await page.goto(route);
   await expect(page.getByRole('button', { name: 'Try a sample' })).toBeEnabled();
@@ -474,4 +474,30 @@ test('posting exclusions recalculate the preview and report and reset with the p
   await page.getByRole('button', { name: 'Restore Python' }).click();
   await expect(page.locator('.checker-score')).toHaveText('100%');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('dark theme keeps checker inputs and the sample report readable', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(route + '?theme=dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  const checkContrast = async () => {
+    const failures = await page.evaluate(async () => {
+      const { violations } = await window.axe.run({ runOnly: ['color-contrast'] });
+      return violations.flatMap(rule => rule.nodes.map(node => [node.target, node.failureSummary]));
+    });
+    expect(failures).toEqual([]);
+  };
+  await page.locator('.nav-install').hover();
+  await checkContrast();
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  await expect(page.locator('.checker-score')).toBeVisible();
+  await checkContrast();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('tab', { name: 'Detected fields' }).click();
+  await checkContrast();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole('button', { name: 'Use light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await checkContrast();
 });

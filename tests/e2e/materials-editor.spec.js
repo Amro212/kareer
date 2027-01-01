@@ -39,6 +39,16 @@ async function pdfText(bytes) {
   finally { await loading.destroy(); }
 }
 
+test('the document outline leaves room for the paper on both sides of the sidebar breakpoint', async ({ kr }) => {
+  const page = await setup(kr);
+  for (const width of [1280, 1240, 1201, 1200, 1024, 1001, 1000]) {
+    await page.setViewportSize({ width, height: 680 });
+    await expect(page.locator('#resume-summary')).toBeInViewport({ ratio: 0.95 });
+    await expect(page.locator('#editor-sections button').first()).toBeInViewport({ ratio: 0.95 });
+    await expect(page.locator('#document-font')).toBeInViewport({ ratio: 0.95 });
+  }
+});
+
 test('continuous document edits autosave, survive reload, retain history, and export current text', async ({ kr }) => {
   const page = await setup(kr);
   const errors = []; page.on('pageerror', error => errors.push(error.message));

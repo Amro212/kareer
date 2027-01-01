@@ -1,0 +1,69 @@
+@font-face { font-family: 'DM Sans'; src: url('/assets/fonts/cojeev-0.woff2') format('woff2'); font-weight: 100 1000; }
+:root { color-scheme: light; --page: #eceff6; --card: #fff; --ink: #1c2540; --soft: #55607d; --line: #bcc5d8; --accent: #2f4bd8; --flash: #dfe6ff; }
+:root[data-theme='dark'] { color-scheme: dark; --page: #10131d; --card: #191e2c; --ink: #eef1fb; --soft: #a9b3cf; --line: #737f9f; --accent: #8ea2ff; --flash: #2b3769; }
+* { box-sizing: border-box; }
+html { scrollbar-width: thin; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 'DM Sans', sans-serif; }
+.employer { display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; background: var(--card); border-bottom: 1px solid var(--line); }
+.employer strong { font-size: 19px; }
+.employer span { color: var(--soft); }
+main { max-width: 740px; padding: 26px 28px 60px; margin: 0 auto; }
+@media (min-width: 1000px) { .employer { padding-right: 480px; } main { margin: 0 calc((100% - 440px - 740px) / 2); max-width: 740px; } }
+h1 { margin: 0; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; }
+.job p { margin: 6px 0 20px; color: var(--soft); }
+form { padding: 24px 26px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+h2 { margin: 26px 0 14px; font-size: 20px; }
+h2:first-child { margin-top: 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: end; }
+.field { position: relative; margin-bottom: 15px; }
+label { display: block; margin-bottom: 5px; font-size: 15px; font-weight: 600; line-height: 1.3; }
+input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: 16px/1.45 'DM Sans', sans-serif; }
+/* Reserve the toolbar row even when focus moves from the answer to Writing style. */
+@media (width > 1024px) { .field:has(textarea) label { margin-bottom: 42px; } }
+textarea { min-height: 128px; resize: vertical; }
+.arrived { animation: arrived 1.1s ease-out; }
+@keyframes arrived { 0% { background: var(--flash); border-color: var(--accent); } }
+.pac-container { position: absolute; inset: auto 0 auto 0; z-index: 3; display: none; margin-top: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.pac-item { padding: 9px 12px; cursor: pointer; }
+.pac-item:hover { background: var(--flash); }
+button { padding: 12px 22px; border: 0; border-radius: 8px; background: #2f4bd8; color: #fff; font: 600 16px 'DM Sans', sans-serif; cursor: pointer; }
+.note { margin: 12px 0 0; color: var(--soft); }
+.confirmation__content { padding: 60px 0; }
+@media (prefers-reduced-motion: reduce) { .arrived { animation: none; } }
+
+/* The form and the extension share the tab. Closing the drawer returns its space. */
+@media (max-width: 1024px) {
+  body { display: grid; height: 100vh; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); }
+  .application { overflow: auto; min-width: 0; container-type: size; }
+  #kareer-root { position: static !important; min-width: 0; }
+  .employer { display: none; }
+  main { margin: 0 auto; padding: 10px; }
+  h1 { font-size: 18px; }
+  .job p { margin: 3px 0 8px; font-size: 13px; }
+  form { padding: 10px; }
+  h2 { font-size: 16px; margin: 8px 0; }
+  .pair { grid-template-columns: 1fr; }
+  .pair:first-of-type { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .field { margin-bottom: 8px; min-width: 0; }
+  label { margin-bottom: 3px; font-size: 14px; }
+  input, select, textarea { padding: 6px; min-width: 0; }
+  textarea { display: block; min-height: 84px; }
+  .field:has(textarea:focus) label { margin-bottom: 42px; }
+  @container (height < 190px) {
+    form { padding-block: 6px; }
+    h2:first-child { font-size: 14px; margin-bottom: 4px; }
+    .field { margin-bottom: 4px; }
+    input, select { padding-block: 4px; }
+    textarea { min-height: 68px; height: 68px; }
+  }
+  @container (height < 220px) {
+    .field:has(#email) { margin-bottom: 42px; }
+  }
+}
+@media (max-width: 529px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+}
+
+@media (max-width: 350px) {
+  .field:has(textarea:focus) label { margin-bottom: 72px; }
+}

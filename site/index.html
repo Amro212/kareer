@@ -1,65 +1,155 @@
 <!doctype html>
-<html lang="en" data-mode="light" data-page="home">
-
+<html lang="en" data-theme="light">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <script>
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.documentElement.dataset.entrances = 'pending';
-      setTimeout(() => {
-        if (document.documentElement.dataset.entrances === 'pending') delete document.documentElement.dataset.entrances;
-      }, 4000);
-    }
-  </script>
-  <meta name="theme-color" content="#f7f6f0" />
-  <title>Kareer | Free Job Application Autofill for Chrome &amp; Firefox</title>
-  <meta name="description"
-    content="Autofill job applications for free on Chrome and Firefox. Review each answer before you submit. Buy optional AI credits for résumés and cover letters as you need them." />
-  <link rel="canonical" href="https://kareer.cc/" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="Kareer | Free Job Application Autofill for Chrome &amp; Firefox" />
-  <meta property="og:description"
-    content="Autofill job applications for free on Chrome and Firefox. Review each answer before you submit. Buy optional AI credits for résumés and cover letters as you need them." />
-  <meta property="og:url" content="https://kareer.cc/" />
-  <meta property="og:image" content="https://kareer.cc/assets/kareer-social-preview.png" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta property="og:site_name" content="Kareer" />
-  <meta property="og:image:alt" content="Kareer job application autofill" />
-  <meta name="twitter:title" content="Kareer | Free Job Application Autofill for Chrome &amp; Firefox" />
-  <meta name="twitter:description"
-    content="Autofill job applications for free on Chrome and Firefox. Review each answer before you submit. Buy optional AI credits for résumés and cover letters as you need them." />
-  <meta name="twitter:image" content="https://kareer.cc/assets/kareer-social-preview.png" />
-  <link rel="icon" type="image/svg+xml" href="/assets/kareer-mark.svg" />
-  <link rel="preload" href="/assets/fonts/cojeev-1.woff2" as="font" type="font/woff2" crossorigin />
-  <script type="application/ld+json">
+{{head.html}}
+<title>Kareer | Free Job Application Autofill for Chrome &amp; Firefox</title>
+<meta name="description" content="Autofill job applications for free on Chrome and Firefox. Review each answer before you submit. Buy optional AI credits for résumés and cover letters as you need them.">
+<link rel="canonical" href="https://kareer.cc/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kareer | Free Job Application Autofill for Chrome &amp; Firefox">
+<meta property="og:description" content="Autofill job applications for free on Chrome and Firefox. Review each answer before you submit. Buy optional AI credits for résumés and cover letters as you need them.">
+<meta property="og:url" content="https://kareer.cc/">
+<meta property="og:image" content="https://kareer.cc/assets/kareer-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:site_name" content="Kareer">
+<meta property="og:image:alt" content="Kareer job application autofill">
+<meta name="twitter:title" content="Kareer | Free Job Application Autofill for Chrome &amp; Firefox">
+<meta name="twitter:description" content="Autofill job applications for free on Chrome and Firefox. Review each answer before you submit. Buy optional AI credits for résumés and cover letters as you need them.">
+<meta name="twitter:image" content="https://kareer.cc/assets/kareer-social-preview.png">
+<meta name="theme-color" content="#dcdccb">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", "@id": "https://kareer.cc/#website", "name": "Kareer", "url": "https://kareer.cc/", "inLanguage": "en" },
     {
-      "@context": "https://schema.org",
-      "@graph": [
-        { "@type": "WebSite", "@id": "https://kareer.cc/#website", "name": "Kareer", "url": "https://kareer.cc/", "inLanguage": "en" },
-        {
-          "@type": "SoftwareApplication",
-          "@id": "https://kareer.cc/#extension",
-          "name": "Kareer",
-          "alternateName": "Kareer – Job Application Autofill",
-          "url": "https://kareer.cc/",
-          "description": "Kareer autofills job applications for free on desktop Chrome and Firefox. Review and edit answers before submitting. Optional AI credits are available as a one-time purchase or monthly plan.",
-          "applicationCategory": "BusinessApplication",
-          "softwareRequirements": "Desktop Chrome or Firefox",
-          "installUrl": ["https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf", "https://addons.mozilla.org/addon/kareer/"],
-          "sameAs": ["https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf", "https://addons.mozilla.org/addon/kareer/", "https://github.com/Amro212/kareer"],
-          "offers": { "@type": "Offer", "name": "Kareer browser extension", "price": 0, "priceCurrency": "USD", "url": "https://kareer.cc/setup/" },
-          "image": "https://kareer.cc/assets/kareer-social-preview.png"
-        }
-      ]
+      "@type": "SoftwareApplication",
+      "@id": "https://kareer.cc/#extension",
+      "name": "Kareer",
+      "alternateName": "Kareer – Job Application Autofill",
+      "url": "https://kareer.cc/",
+      "description": "Kareer autofills job applications for free on desktop Chrome and Firefox. Review and edit answers before submitting. Optional AI credits are available as a one-time purchase or monthly plan.",
+      "applicationCategory": "BusinessApplication",
+      "softwareRequirements": "Desktop Chrome or Firefox",
+      "installUrl": ["https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf", "https://addons.mozilla.org/addon/kareer/"],
+      "sameAs": ["https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf", "https://addons.mozilla.org/addon/kareer/", "https://github.com/Amro212/kareer"],
+      "offers": { "@type": "Offer", "name": "Kareer browser extension", "price": 0, "priceCurrency": "USD", "url": "https://kareer.cc/setup/" },
+      "image": "https://kareer.cc/assets/kareer-social-preview.png"
     }
-  </script>
-
+  ]
+}
+</script>
+<link rel="stylesheet" href="/landing/style.css">
 </head>
-
 <body>
-  <div id="root"><!--app--></div>
-  <script type="module" src="/src/main.tsx"></script>
-</body>
+{{nav.html}}
+<canvas class="backdrop" id="storm" aria-hidden="true"></canvas>
+<main id="main">
+  <section class="hero">
+    <div class="eye">
+      <h1><span class="line"><span class="slam">Stop</span> <span class="slam">retyping</span></span> <span class="line"><span class="slam mark">your life.</span></span></h1>
+      <p class="lede"><span>Kareer fills in job applications from one saved profile. You open the job, check the answers and press submit.</span></p>
+      <div class="cta"><a class="button big" data-install href="/setup/">Get Kareer free</a><a class="link" href="#demo">Watch it fill a form</a></div>
+    </div>
+  </section>
 
+  <section class="show" id="demo" aria-label="Demo">
+    {{demo.html}}
+  </section>
+
+  <section class="sheets" aria-label="How Kareer works">
+    <article class="sheet">
+      <div class="sheet-in">
+        <h2>Write it down once.</h2>
+        <p>Save your contact details, jobs, school and skills. Kareer keeps them in your browser and puts them in the right boxes.</p>
+        <div class="copies" aria-hidden="true">
+          <div class="field source"><span>Full name</span><b data-type="Alex Morgan"></b></div>
+          <div class="field copy"><span>Legal name</span><b><span>Alex Morgan</span></b></div>
+          <div class="field copy"><span>Applicant</span><b><span>Alex Morgan</span></b></div>
+          <div class="field copy"><span>Your name</span><b><span>Alex Morgan</span></b></div>
+        </div>
+      </div>
+    </article>
+    <article class="sheet lime">
+      <div class="sheet-in">
+        <h2>Know what’s a fact and what’s a guess.</h2>
+        <p>Every answer is labeled. If AI wrote it or had to guess, Kareer says so and takes you to that spot on the form.</p>
+        <ul class="labels">
+          <li><span>Email</span><b>alex.morgan@example.com</b><i class="tag profile">Profile</i></li>
+          <li><span>Why Northstar?</span><b>Forecasting for small grids feels close to home…</b><i class="tag ai">AI draft</i></li>
+          <li><span>One week on call?</span><b>Yes</b><i class="tag guess">AI guess</i></li>
+        </ul>
+      </div>
+    </article>
+    <article class="sheet ink">
+      <div class="sheet-in">
+        <h2>The last click is yours.</h2>
+        <p>Auto Submit is off until you turn it on. Fix an answer, rewrite it or walk away. Kareer waits.</p>
+        <div class="stamp-pad"><button class="press" type="button" id="press">Submit application</button><span class="stamp" id="stamp" aria-hidden="true">Checked by you</span></div>
+        <p class="sr" role="status" id="stamped"></p>
+      </div>
+    </article>
+  </section>
+
+  <section class="docs" id="documents">
+    <h2>Same you.<br>Sharper résumé.</h2>
+    <p class="lede">Kareer AI matches your real experience to the posting. Edit any line, then download a PDF or Word file.</p>
+    <div class="fan">
+      <div class="page back left" aria-hidden="true"></div><div class="page back right" aria-hidden="true"></div>
+      <div class="page front">
+        <h3>Alex Morgan</h3>
+        <p class="role">Sample résumé for Backend Engineer, Forecasting</p>
+        <h4>Experience</h4>
+        <p><b>Software Engineer</b>, Harbor Transit Software</p>
+        <p>Own the <mark>Python scheduling service</mark> that depot managers use to plan each day.</p>
+        <p>Split nightly builds into <mark>steps that retry on their own</mark>.</p>
+        <p>Added <mark>tracing and alerts</mark> so whoever is on call can find a failed step.</p>
+        <h4>Skills</h4>
+        <p><mark>Python</mark>, <mark>PostgreSQL</mark>, AWS, Terraform, TypeScript, React</p>
+      </div>
+    </div>
+    <button class="button" type="button" data-show="documents">See it in the demo</button>
+  </section>
+
+  <section class="sites" aria-label="Supported application sites">
+    <p class="lede">Made for the forms you keep running into.</p>
+    <ul><li>Workday</li><li>Greenhouse</li><li>Lever</li><li>Ashby</li><li>SmartRecruiters</li></ul>
+    <p class="lede">Other sites use a general form filler. <a href="/compatibility/">See what we tested</a>.</p>
+  </section>
+
+  <section class="price" id="pricing">
+    <h2>Autofill is free.<br>AI is up to you.</h2>
+    <div class="printer"><div class="slot"></div>
+      <div class="receipt">
+        <p class="receipt-title">Kareer</p>
+        <dl>
+          <div class="total"><dt>Autofill from your profile</dt><dd>Free</dd></div>
+          <div><dt>AI trial<small>{{trial.credits}} credits for {{trial.days}} days</small></dt><dd>Free</dd></div>
+          <div><dt>AI credit pack<small>{{pack.credits}} credits, never expire</small></dt><dd>{{pack.price}}<small>once</small></dd></div>
+          <div><dt>AI monthly<small>{{monthly.credits}} credits, cancel anytime</small></dt><dd>{{monthly.price}}<small>a month</small></dd></div>
+        </dl>
+        <a class="button" data-install href="/setup/">Get Kareer free</a>
+        <a class="link" href="/pricing/">What each request costs</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="ask" id="faq">
+    <div class="folder">
+      <h2>Good questions.</h2>
+      {{faq.html}}
+    </div>
+  </section>
+
+  <section class="closing">
+    <div class="eye">
+      <h2>Next application,<br><span class="mark on">skip the typing.</span></h2>
+      <div class="cta"><a class="button big" data-install href="/setup/">Get Kareer free</a></div>
+      <p>For desktop Chrome and Firefox.</p>
+    </div>
+  </section>
+</main>
+{{footer.html}}
+<script type="module" src="/landing/main.js"></script>
+</body>
 </html>

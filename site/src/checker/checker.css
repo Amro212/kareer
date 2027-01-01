@@ -1,6 +1,37 @@
 .checker-hero, .checker-report, .checker-method {
   width: min(1140px, calc(100% - clamp(36px, 8vw, 96px)));
-  --sheet: #fffefa;
+}
+[data-theme='dark'] :is(.checker-hero, .checker-report, .checker-method) {
+  --sheet: #2b3223;
+  --paper-deep: #39432e;
+  --muted-ink: var(--muted);
+  --v-brand: var(--lime);
+  --v-edge: var(--scene-line);
+  --amber-ink: #ffe3a6;
+  --amber-paper: #544327;
+  --ring: var(--lime);
+  --rule: #5b634d;
+}
+[data-theme='dark'] .checker-intro h1 span::after { background: #466018; }
+[data-theme='dark'] .checker-input textarea { caret-color: var(--text); }
+[data-theme='dark'] .checker-drop {
+  --muted-ink: #51564a;
+  --v-brand: #385008;
+  color: var(--ink);
+}
+[data-theme='dark'] :is(.checker-input, .checker-source-tabs) .v-tabs {
+  --v-beige: var(--paper-deep);
+  --v-beige-2: #47553a;
+  --v-text: var(--text);
+  --v-ink: var(--lime);
+  --v-on-ink: var(--ink);
+}
+[data-theme='dark'] .checker-skills button[aria-pressed=true]:focus-visible { outline-color: var(--ink); }
+[data-theme='dark'] :is(.checker-input, .checker-source-tabs) .v-tab[aria-selected=true],
+[data-theme='dark'] .checker-filters button[aria-pressed=true],
+[data-theme='dark'] .checker-skills button[aria-pressed=true] {
+  background: var(--lime);
+  color: var(--ink);
 }
 .checker-hero {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -15,7 +46,7 @@
   background: var(--lime); z-index: -1; transform: rotate(-2deg); transform-origin: left;
   clip-path: polygon(0 22%,98% 0,100% 85%,2% 99%);
 }
-.checker-intro p { margin: 0; max-width: 42ch; color: #51564a; font-size: clamp(1.05rem, 1.55vw, 1.24rem); line-height: 1.5; }
+.checker-intro p { margin: 0; max-width: 42ch; color: var(--muted-ink); font-size: clamp(1.05rem, 1.55vw, 1.24rem); line-height: 1.5; }
 .checker-preview { grid-area: preview; align-self: start; min-width: 0; isolation: isolate; }
 .checker-demo, .checker-draft { width: min(100%, 480px); border-radius: 20px; }
 .checker-demo {
@@ -57,7 +88,7 @@
 .checker-draft .checker-meter { width: 88px; }
 .checker-draft .checker-demo-score { font-size: 1.45rem; }
 .checker-draft ul { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 15px; }
-.checker-draft li { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; font-size: .87rem; border-radius: 6px; background: var(--sheet); color: var(--ink); }
+.checker-draft li { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; font-size: .87rem; border-radius: 6px; background: var(--sheet); color: var(--text); }
 .checker-draft li[data-match=matched] { color: #dcff99; background: #3c4a2a; }
 .checker-draft li[data-match=missing] { color: #ffe3a6; background: #544327; }
 .checker-draft a { color: var(--v-brand); font-weight: 600; margin-top: 16px; }
@@ -79,10 +110,10 @@
 .checker-input h2 span { margin-left: 5px; }
 .checker-input .v-tabs { gap: 2px; border-radius: 10px; background: var(--paper-deep); padding: 3px; }
 .checker-input .v-tab { height: 40px; padding: 0 11px; font-size: .84rem; gap: 6px; border-radius: 8px; box-shadow: none; background: transparent; }
-.checker-input .v-tab[aria-selected="true"] { color: var(--paper); background: var(--ink); }
+:is(.checker-input, .checker-source-tabs) .v-tab[aria-selected="true"] { color: var(--paper); background: var(--ink); }
 .checker-input textarea, .checker-drop {
   width: 100%; min-height: 188px; border: 1px solid var(--v-edge); border-radius: 14px;
-  background: var(--sheet); color: var(--ink); font: inherit;
+  background: var(--sheet); color: var(--text); font: inherit;
 }
 .checker-input textarea { display: block; padding: 14px 16px; max-height: 60vh; resize: vertical; font-size: 1rem; line-height: 1.55; }
 #checker-posting { min-height: 92px; }
@@ -219,7 +250,7 @@
 .checker-method details { border-bottom: 1px solid var(--rule); }
 .checker-method summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 17px; }
 .checker-method summary::-webkit-details-marker { display: none; }
-.checker-method summary::after { content: '+'; font: 400 1.45rem/1 var(--font-mono); }
+.checker-method summary::after { content: '+'; background: none; font: 400 1.45rem/1 var(--font-mono); }
 .checker-method details[open] summary::after { transform: rotate(45deg); }
 .checker-method h3 { margin: 0; font-size: 1.2rem; }
 .checker-method p { margin: 0 0 20px; color: var(--muted-ink); }

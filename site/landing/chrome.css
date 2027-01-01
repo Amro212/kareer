@@ -1,0 +1,29 @@
+:root { --ground: #dcdccb; --text: #20231c; --glow: #f2f1e4; --focus-on-light: #35530a; --focus: var(--focus-on-light); --scene: #fffefa; --scene-line: #20231c; --frame-shadow: 0 24px 60px rgb(32 35 28 / .28); --muted: #5c6154; --rule: #c9ccbb; }
+[data-theme='dark'] { --ground: #10130c; --text: #f6f5ec; --glow: #202816; --focus: #c5f55a; --scene: #20251a; --scene-line: #7f8a6c; --frame: #7f8a6c; --frame-shadow: 0 24px 80px rgb(0 0 0 / .7); --muted: #c5cbb6; --rule: #5b634d; }
+body, html.wiping { background: radial-gradient(circle at 50% 45%, var(--glow), transparent 62%) fixed; }
+
+/* Keep the live canvas between the sky and the transparent page snapshots. */
+html.wiping { view-transition-name: sky; background-color: var(--ground); }
+.wiping body { view-transition-name: page; background: transparent; }
+.wiping .backdrop { view-transition-name: storm; }
+::view-transition-group(page) { z-index: 2; }
+::view-transition-group(storm) { z-index: 1; }
+::view-transition-old(storm) { display: none; }
+::view-transition-old(page), ::view-transition-new(page),
+::view-transition-new(storm), ::view-transition-old(sky), ::view-transition-new(sky) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(page) { mask-image: radial-gradient(circle at var(--theme-origin), transparent var(--theme-radius), black var(--theme-radius)); }
+::view-transition-new(page) { clip-path: circle(var(--theme-radius) at var(--theme-origin)); }
+::view-transition-new(sky) { clip-path: circle(var(--theme-radius) at var(--sky-origin)); }
+@property --theme-radius { syntax: '<length>'; inherits: true; initial-value: 0px; }
+h1, h2 { font-weight: 800; font-stretch: 75%; letter-spacing: -.028em; }
+
+.nav nav { padding: 4px; border: 2px solid var(--scene-line); border-radius: 14px; background: var(--scene); }
+.nav nav a { border-radius: 9px; }
+.nav nav a:hover { background: var(--lime); color: var(--ink); }
+.brand { padding: 7px 13px 7px 9px; border: 2px solid var(--scene-line); border-radius: 12px; background: var(--scene); }
+.theme { border: 2px solid var(--scene-line); background: var(--scene); border-radius: 12px; }
+.button { box-shadow: 0 5px 0 var(--ink); }
+[data-theme='dark'] .button { box-shadow: 0 5px 0 #6d8c26; border-color: var(--lime); }
+.button:hover { translate: 0 -3px; box-shadow: 0 8px 0 var(--ink); }
+[data-theme='dark'] .button:hover { box-shadow: 0 8px 0 #6d8c26; }
+.button:active { translate: 0 5px; box-shadow: 0 0 0 var(--ink) !important; }

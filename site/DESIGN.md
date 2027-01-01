@@ -43,6 +43,8 @@ components:
 
 ## Overview
 
+The public homepage is the Paper Storm design: flying application sheets, a condensed Bricolage Grotesque headline, lime highlight, light and dark themes, and the real extension demo. Other public pages use the same background, navigation, footer, theme toggle and type.
+
 **Creative North Star: "Paperwork with attitude."**
 
 Warm paper, confident ink typography and electric lime give an exhausted applicant a lighter way into a repetitive task. The voice is playfully fed up with the process. Precise layouts support a few tilted sheets, annotations and stamps.
