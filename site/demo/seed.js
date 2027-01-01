@@ -1,6 +1,6 @@
-import { DEFAULT_PROFILE, DEFAULT_SETTINGS } from '../../../src/core/constants.js';
-import { createWorkExperience, createEducation, createProject, createWorkEligibility, createLanguage } from '../../../src/core/profile.js';
-import CREDITS from '../../../src/core/credits.json';
+import { DEFAULT_PROFILE, DEFAULT_SETTINGS } from '../../src/core/constants.js';
+import { createWorkExperience, createEducation, createProject, createWorkEligibility, createLanguage } from '../../src/core/profile.js';
+import CREDITS from '../../src/core/credits.json';
 
 export const credits = { trial: CREDITS.trial.credits };
 

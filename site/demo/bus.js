@@ -1,6 +1,6 @@
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url';
 
-const fonts = import.meta.glob('../.generated/fonts/*.ttf', { eager: true, query: '?url', import: 'default' });
+const fonts = import.meta.glob('./.generated/fonts/*.ttf', { eager: true, query: '?url', import: 'default' });
 // Files the extension fetches by path; the site build gives them hashed names.
 const assets = { 'materials/pdf.worker.mjs': pdfWorker, ...Object.fromEntries(Object.entries(fonts).map(([file, url]) => [`materials/fonts/${file.split('/').pop()}`, url])) };
 
@@ -9,7 +9,7 @@ const assets = { 'materials/pdf.worker.mjs': pdfWorker, ...Object.fromEntries(Ob
  * gets its own object, and messages are cloned and routed the way the browser
  * routes them between the service worker, content scripts and extension pages.
  */
-const EXTENSION = `${location.origin}/prototypes/demo/extension/`;
+const EXTENSION = `${location.origin}/demo/extension/`;
 const contexts = new Set();
 const areas = { local: new Map(), session: new Map() };
 const clone = value => value === undefined ? undefined : structuredClone(value);

@@ -6,7 +6,7 @@ const site = fileURLToPath(new URL('.', import.meta.url));
 
 export async function stagePublicFiles(source, output) {
   for (const entry of await fs.readdir(source, { withFileTypes: true })) {
-    if (['assets', 'purchase', 'CNAME', 'version.json'].includes(entry.name)
+    if (['assets', 'CNAME', 'version.json'].includes(entry.name)
       || /^google[a-f0-9]+\.html$/.test(entry.name)) {
       await fs.cp(path.join(source, entry.name), path.join(output, entry.name), { recursive: true });
     }
@@ -26,7 +26,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const { renderToString } = await import('react-dom/server');
     const { createElement } = await import('react');
     for (const [name, page] of [
-      ['index.html', 'home'], ['privacy/index.html', 'privacy'], ['security/index.html', 'security'],
+      ['privacy/index.html', 'privacy'], ['security/index.html', 'security'],
       ['terms/index.html', 'terms'], ['pricing/index.html', 'pricing'], ['setup/index.html', 'setup'],
       ['compare/simplify-alternative/index.html', 'simplify-comparison'],
       ['compatibility/index.html', 'compatibility'],

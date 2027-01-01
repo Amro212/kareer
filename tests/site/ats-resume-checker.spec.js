@@ -139,7 +139,7 @@ test('checker homepage and initial tool load leave file parsers unloaded', async
   const requested = [];
   context.on('request', request => requested.push(request.url()));
   await page.goto('/');
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'ATS Resume Checker' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Stop retyping your life.' })).toBeVisible();
   expect(requested.filter(url => /\/assets\/(?:read-pdf|read-docx|atsResumeChecker)/.test(url))).toEqual([]);
   await page.goto(route);
   await expect(page.getByRole('button', { name: 'Try a sample' })).toBeEnabled();

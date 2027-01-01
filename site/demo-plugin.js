@@ -2,23 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { TOKENS, FONT_FILES, fontFaceCSS, VISUAL_NAME } from '../../src/core/theme.js';
-import { additionalFontSources } from '../../src/targets/extension/materials/layout.js';
+import { TOKENS, FONT_FILES, fontFaceCSS, VISUAL_NAME } from '../src/core/theme.js';
+import { additionalFontSources } from '../src/targets/extension/materials/layout.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const site = path.resolve(here, '..');
+const site = path.dirname(fileURLToPath(import.meta.url));
 const src = path.resolve(site, '../src');
 const extension = path.join(src, 'targets/extension');
-const generated = path.join(here, '.generated');
+const landing = path.join(site, 'landing');
+const demo = path.join(site, 'demo');
+const generated = path.join(demo, '.generated');
 const require = createRequire(path.join(site, 'package.json'));
 const normal = file => file.replaceAll('\\', '/').split('?')[0];
 
 export const DEMO_GATEWAY = 'https://gateway.kareer-demo.invalid';
 
 const pages = {
-  prototypes: 'index.html', paperStorm: 'paper-storm/index.html', fieldWall: 'field-wall/index.html', scanLine: 'scan-line/index.html',
-  demo: 'demo/index.html', demoApply: 'demo/apply/index.html', demoOptions: 'demo/extension/options/index.html',
-  demoPopup: 'demo/extension/popup/index.html', demoMaterials: 'demo/extension/materials/index.html',
+  demo: 'index.html', demoApply: 'apply/index.html', demoOptions: 'extension/options/index.html',
+  demoPopup: 'extension/popup/index.html', demoMaterials: 'extension/materials/index.html',
 };
 
 /**
@@ -60,9 +60,9 @@ function extensionPage(name) {
   const html = fs.readFileSync(path.join(extension, name, 'index.html'), 'utf8');
   return html.replaceAll('{{VISUAL_NAME}}', VISUAL_NAME)
     .replace('<head>', '<head>\n<meta name="robots" content="noindex">\n<script>'
-      + `if (parent === window || !parent.kareerDemo) location.replace('/prototypes/demo/'); else parent.kareerDemo.connect(window, '${name}');</script>`)
-    .replace('../assets/theme.css', '../../../.generated/theme.css')
-    .replace('href="workspace.css"', 'href="../../../.generated/workspace.css"')
+      + `if (parent === window || !parent.kareerDemo) location.replace('/demo/'); else parent.kareerDemo.connect(window, '${name}');</script>`)
+    .replace('../assets/theme.css', '../../.generated/theme.css')
+    .replace('href="workspace.css"', 'href="../../.generated/workspace.css"')
     .replace('<script src="index.js"></script>', '<script type="module" src="./index.js"></script>');
 }
 
@@ -76,20 +76,15 @@ function expand(html) {
     'trial.credits': count(trial.credits), 'trial.days': count(trial.days),
   };
   return html
-    .replace(/\{\{([\w-]+\.html)\}\}/g, (_, file) => fs.readFileSync(path.join(here, 'shared', file), 'utf8'))
-    .replace(/\{\{([\w.]+)\}\}/g, (match, key) => { if (!(key in values)) throw new Error(`Unknown prototype value ${match}`); return values[key]; });
+    .replace(/\{\{([\w-]+\.html)\}\}/g, (_, file) => fs.readFileSync(path.join(landing, file), 'utf8'))
+    .replace(/\{\{([\w.]+)\}\}/g, (match, key) => { if (!(key in values)) throw new Error(`Unknown landing value ${match}`); return values[key]; });
 }
 
-export function prototypes() {
-  let enabled = false;
+export function landingDemo() {
   return {
-    name: 'kareer-prototypes',
+    name: 'kareer-landing-demo',
     enforce: 'pre',
-    config(_config, { command }) {
-      // Production deploys never set either flag, so a merge cannot publish these pages.
-      enabled = process.env.GITHUB_EVENT_NAME === 'pull_request' || Boolean(process.env.KAREER_PROTOTYPES)
-        || (command === 'serve' && !process.env.GITHUB_ACTIONS);
-      if (!enabled) return;
+    config() {
       writeStyles();
       const { version } = JSON.parse(fs.readFileSync(path.resolve(site, '../package.json'), 'utf8'));
       return {
@@ -100,16 +95,15 @@ export function prototypes() {
           KAREER_BYOK: 'false',
         },
         server: { fs: { allow: [path.resolve(site, '..')] } },
-        build: { rolldownOptions: { input: Object.fromEntries(Object.entries(pages).map(([key, file]) => [key, path.join(here, file)])) } },
+        build: { rolldownOptions: { input: Object.fromEntries(Object.entries(pages).map(([key, file]) => [key, path.join(demo, file)])) } },
       };
     },
     resolveId(id, importer, options) {
       // src/ resolves packages from the root install, which the website job does not have.
-      if (!enabled || !importer || !normal(importer).startsWith(`${normal(src)}/`) || /^[./]|^\0|^[a-z]+:/i.test(id)) return;
-      return this.resolve(id, path.join(here, 'vite-plugin.js'), { ...options, skipSelf: true });
+      if (!importer || !normal(importer).startsWith(`${normal(src)}/`) || /^[./]|^\0|^[a-z]+:/i.test(id)) return;
+      return this.resolve(id, path.join(site, 'demo-plugin.js'), { ...options, skipSelf: true });
     },
     transform(code, id) {
-      if (!enabled) return;
       const file = normal(id);
       if (!file.startsWith(`${normal(src)}/`)) return;
       const relative = file.slice(normal(src).length + 1);
@@ -127,10 +121,13 @@ export function prototypes() {
     transformIndexHtml: {
       order: 'pre',
       handler(html, { filename }) {
-        const page = /prototypes\/demo\/extension\/(options|popup|materials)\/index\.html$/.exec(normal(filename))?.[1];
+        const file = normal(filename);
+        const page = /(?:^|\/)demo\/extension\/(options|popup|materials)\/index\.html$/.exec(file)?.[1];
         if (page) return extensionPage(page);
-        return normal(filename).startsWith(`${normal(here)}/`) ? expand(html) : html;
+        return html.includes('{{') ? expand(html) : html;
       },
     },
   };
 }
+
+void require;

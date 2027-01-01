@@ -1,4 +1,4 @@
-import { clamp, isDark, loop, onTheme, pointer, smooth, still } from '../shared/page.js';
+import { clamp, isDark, loop, onTheme, pointer, smooth, still } from './page.js';
 
 const PAGES = [
   ['Job application', 'First name', 'Last name', 'Email', 'Phone', 'Street address'],
@@ -148,9 +148,10 @@ export function storm(canvas, { hero, frame, closing }) {
   return loop(canvas, (_, delta) => {
     const ratio = Math.min(devicePixelRatio, 1.75), w = canvas.clientWidth, h = canvas.clientHeight;
     if (w !== width || h !== height) { width = w; height = h; canvas.width = w * ratio; canvas.height = h * ratio; gl.viewport(0, 0, canvas.width, canvas.height); }
-    const box = frame.getBoundingClientRect(), end = closing.getBoundingClientRect();
-    const gather = clamp((h * .86 - box.top) / (h * .68)), release = clamp((h * .5 - box.bottom) / (h * .55)), regroup = clamp((h * .95 - end.top) / (h * .8));
-    const eyeBox = (regroup > .02 ? closing : hero).querySelector('.eye').getBoundingClientRect();
+    const box = (frame || canvas).getBoundingClientRect(), end = (closing || canvas).getBoundingClientRect();
+    const gather = frame ? clamp((h * .86 - box.top) / (h * .68)) : 0, release = frame ? clamp((h * .5 - box.bottom) / (h * .55)) : 0, regroup = closing ? clamp((h * .95 - end.top) / (h * .8)) : 0;
+    const eyeHost = regroup > .02 ? closing : hero;
+    const eyeBox = eyeHost?.querySelector('.eye')?.getBoundingClientRect() ?? { width: Math.min(w * .72, 720), height: Math.min(h * .42, 360) };
     intro += (1 - intro) * (1 - Math.exp(-delta * 2.1));
     clock += delta * (1 + (1 - smooth(0, .95, intro)) * 9 + Math.min(4, Math.hypot(mouse.vx, mouse.vy) * .05)) * (regroup > .5 ? .6 : 1);
     mouse.step(delta);

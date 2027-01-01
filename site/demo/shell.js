@@ -3,8 +3,8 @@ import { resetGateway } from './gateway.js';
 import { seed } from './seed.js';
 import { createDirector } from './director.js';
 
-const EXTENSION = '/prototypes/demo/extension/';
-const APPLY = '/prototypes/demo/apply/';
+const EXTENSION = '/demo/extension/';
+const APPLY = '/demo/apply/';
 const $ = selector => document.querySelector(selector);
 const stage = $('.stage'), address = $('.address'), extensionButton = $('.extension');
 const settle = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -123,7 +123,7 @@ window.addEventListener('message', ({ origin, source, data }) => {
 resetStorage(seed());
 connect(window, 'background');
 paintTheme();
-await import('../../../src/targets/extension/background/index.js');
+await import('../../src/targets/extension/background/index.js');
 await reset();
 tell('ready');
 if (parent === window) void director.play('fill');

@@ -1,10 +1,13 @@
 <!doctype html>
-<html lang="en" data-mode="light" data-page="setup">
+<html lang="en" data-theme="light" data-page="setup">
 <head>
   <meta charset="UTF-8" />
   <script>if (new URLSearchParams(location.search).get('purchase') === 'complete') location.replace('/purchase/complete/');</script>
+    <script>
+    {const d=document.documentElement,q=new URLSearchParams(location.search).get('theme');let s;try{s=localStorage.getItem('kareer-theme')}catch{}d.dataset.theme=/^(dark|light)$/.test(q)?q:s||'light';d.classList.add('js')}
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f7f6f0" />
+  <meta name="theme-color" content="#dcdccb" />
   <title>Install Kareer on Chrome or Firefox | Setup Guide</title>
   <meta name="description" content="Install Kareer from the Chrome Web Store or Mozilla Add-ons, save your profile and autofill your first application." />
   <link rel="canonical" href="https://kareer.cc/setup/" />

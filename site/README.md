@@ -67,9 +67,8 @@ Cojeev provides presence transitions, buttons, tabs, badges, switches, progress,
 and their interaction motion. `ScrollReveal` composes its MotionSurface and visibility
 handling for one-time entrances.
 
-The homepage heading, definition and setup links are visible before hydration.
-The demo and other sections that opt into a scroll entrance respect reduced motion.
-Keyboard focus settles a pending entrance immediately.
+The homepage is the Paper Storm page. Its heading, demo and setup links are in the static HTML.
+The real extension demo is served from `/demo/` in every website build. Field Wall, Scan Line and the prototype index are gone.
 
 ## ATS Resume Checker
 

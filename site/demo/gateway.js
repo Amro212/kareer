@@ -1,4 +1,4 @@
-import CREDITS from '../../../src/core/credits.json';
+import CREDITS from '../../src/core/credits.json';
 
 /** Canned replies for the Kareer AI gateway. Nothing in the demo leaves the page. */
 const GATEWAY = KAREER_GATEWAY_URL;

@@ -1,4 +1,4 @@
-@import '../shared/base.css';
+@import './base.css';
 
 :root { --ground: #dcdccb; --text: #20231c; --glow: #f2f1e4; --focus: #35530a; --scene: #fffefa; --scene-solid: #fffefa; --scene-line: #20231c; --frame-shadow: 0 24px 60px rgb(32 35 28 / .28); }
 [data-theme='dark'] { --ground: #10130c; --text: #f6f5ec; --glow: #202816; --focus: #c5f55a; --scene: #20251a; --scene-solid: #20251a; --scene-line: #7f8a6c; --frame: #7f8a6c; --frame-shadow: 0 24px 80px rgb(0 0 0 / .7); }

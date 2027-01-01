@@ -1,4 +1,4 @@
-import { chromeStore, firefoxStore } from '../../src/browser-stores.ts';
+import { chromeStore, firefoxStore } from '../src/browser-stores.ts';
 
 export const root = document.documentElement;
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -15,11 +15,11 @@ export const onTheme = listener => { listeners.add(listener); listener(isDark())
 
 const toggle = document.querySelector('[data-theme-toggle]');
 const nameToggle = () => toggle.setAttribute('aria-label', isDark() ? 'Use light theme' : 'Use dark theme');
-nameToggle();
-toggle.addEventListener('click', () => {
+if (toggle) nameToggle();
+toggle?.addEventListener('click', () => {
   const apply = () => {
     root.dataset.theme = isDark() ? 'light' : 'dark';
-    try { localStorage.setItem(`kareer-prototype:${location.pathname}`, root.dataset.theme); } catch { /* Storage can be blocked. */ }
+    try { localStorage.setItem('kareer-theme', root.dataset.theme); } catch { /* Storage can be blocked. */ }
     nameToggle();
     for (const listener of listeners) listener(isDark());
   };
@@ -106,7 +106,7 @@ function mountDemo(demo) {
   function load() {
     if (iframe) return;
     iframe = document.createElement('iframe');
-    iframe.title = 'Kareer running on a fictional job application'; iframe.src = `/prototypes/demo/?theme=${root.dataset.theme}`;
+    iframe.title = 'Kareer running on a fictional job application'; iframe.src = `/demo/?theme=${root.dataset.theme}`;
     frame.append(iframe); size();
   }
   function play(scene) { touring = false; load(); if (ready) send('scene', { scene }); else wanted = scene; mark(scene, true); }
@@ -145,7 +145,10 @@ for (const demo of document.querySelectorAll('[data-demo]')) mountDemo(demo);
 
 let lastY = scrollY;
 const nav = document.querySelector('.nav');
-addEventListener('scroll', () => { if (Math.abs(scrollY - lastY) < 6) return; nav.classList.toggle('away', scrollY > lastY && scrollY > 260); lastY = scrollY; }, { passive: true });
-nav.addEventListener('focusin', () => nav.classList.remove('away'));
+if (nav) {
+  addEventListener('scroll', () => { if (Math.abs(scrollY - lastY) < 6) return; nav.classList.toggle('away', scrollY > lastY && scrollY > 260); lastY = scrollY; }, { passive: true });
+  nav.addEventListener('focusin', () => nav.classList.remove('away'));
+}
 
-document.querySelector('.brand').addEventListener('click', event => { event.preventDefault(); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); });
+const brand = document.querySelector('.brand');
+if (brand?.getAttribute('href') === '#main') brand.addEventListener('click', event => { event.preventDefault(); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); });

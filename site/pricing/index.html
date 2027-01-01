@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="en" data-mode="light" data-page="pricing">
+<html lang="en" data-theme="light" data-page="pricing">
 <head>
   <meta charset="UTF-8" />
+    <script>
+    {const d=document.documentElement,q=new URLSearchParams(location.search).get('theme');let s;try{s=localStorage.getItem('kareer-theme')}catch{}d.dataset.theme=/^(dark|light)$/.test(q)?q:s||'light';d.classList.add('js')}
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f7f6f0" />
+  <meta name="theme-color" content="#dcdccb" />
   <title>Kareer Pricing | Free Autofill and Optional AI Credits</title>
   <meta name="description" content="Autofill from your saved profile for free. Compare Kareer AI monthly credits, non-expiring credit packs and the free trial." />
   <link rel="canonical" href="https://kareer.cc/pricing/" />

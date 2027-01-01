@@ -25,4 +25,4 @@ setInterval(() => {
   }
 }, 60);
 
-import('../../../../src/targets/extension/content/index.js');
+import('../../../src/targets/extension/content/index.js');

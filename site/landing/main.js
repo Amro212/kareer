@@ -1,5 +1,5 @@
 import { animate, scroll, stagger } from 'motion';
-import { once, still } from '../shared/page.js';
+import { once, still } from './page.js';
 import { storm } from './storm.js';
 
 const $ = selector => document.querySelector(selector), all = selector => [...document.querySelectorAll(selector)];
