@@ -93,7 +93,9 @@ export function createDirector({ model, reset, activate, tell, cursor, root }) {
     const behavior = reduced.matches ? 'auto' : 'smooth';
     if (root.clientWidth <= 1024) {
       const application = form.querySelector('.application');
-      application.scrollBy({ top: form.querySelector('form').getBoundingClientRect().top - 6, behavior });
+      // Keep the heading in the document throughout autofill, even as captions wrap.
+      const start = application.clientHeight < 156 ? form.querySelector('.pair') : form.querySelector('form');
+      application.scrollBy({ top: start.getBoundingClientRect().top - 6, behavior });
     } else {
       form.querySelector('#why').scrollIntoView({ block: 'center', behavior });
     }

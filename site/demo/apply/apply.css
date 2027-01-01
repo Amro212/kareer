@@ -54,12 +54,8 @@ button { padding: 12px 22px; border: 0; border-radius: 8px; background: #2f4bd8;
     input, select { padding-block: 4px; }
     textarea { min-height: 68px; height: 68px; }
   }
-  @container (height < 156px) {
-    h2:first-child { display: none; }
-    form { padding-block: 3px; }
-  }
   @container (height < 220px) {
-    .field:has(#email) { margin-bottom: 32px; }
+    .field:has(#email) { margin-bottom: 42px; }
   }
 }
 @media (max-width: 529px) {
