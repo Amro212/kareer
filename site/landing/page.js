@@ -133,15 +133,16 @@ function mountDemo(demo) {
   }
   function play(scene) { touring = false; load(); if (ready) send('scene', { scene }); else wanted = scene; mark(scene, true); }
 
+  // On short screens the controls and captions won't fit alongside the live demo.
+  const focusTarget = () => demo.offsetHeight <= innerHeight ? demo : frame;
+  const centerDemo = () => focusTarget().scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
   for (const button of buttons) button.addEventListener('click', () => {
     const box = demo.getBoundingClientRect();
-    if (box.height <= innerHeight && (box.top < 0 || box.bottom > innerHeight)) {
-      demo.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
-    }
+    if (box.top < 0 || box.bottom > innerHeight) centerDemo();
     play(button.dataset.scene);
   });
   for (const link of document.querySelectorAll('[data-show]')) link.addEventListener('click', () => {
-    demo.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
+    centerDemo();
     play(link.dataset.show);
   });
 
@@ -165,20 +166,21 @@ function mountDemo(demo) {
   });
   onTheme(dark => send('theme', { theme: dark ? 'dark' : 'light' }));
 
-  // Keep a demo that was aligned to the screen in place when the hero reflows on rotation.
-  let demoTop = demo.getBoundingClientRect().top + scrollY;
-  let aligned = Math.abs(scrollY - demoTop) < 2;
+  // Keep a centered demo in view across rotation and desktop/mobile layout changes.
+  function centeredTop() {
+    const box = focusTarget().getBoundingClientRect();
+    return box.top + scrollY + (box.height - innerHeight) / 2;
+  }
+  let demoTop = centeredTop();
+  const updateAlignment = () => root.classList.toggle('demo-centered', Math.abs(scrollY - demoTop) < 2);
+  updateAlignment();
   addEventListener('scroll', () => {
     // Safari can adjust scrollY before delivering the corresponding resize.
-    if (Math.abs(demo.getBoundingClientRect().top + scrollY - demoTop) < 1) {
-      aligned = Math.abs(scrollY - demoTop) < 2;
-    }
+    if (Math.abs(centeredTop() - demoTop) < 1) updateAlignment();
   }, { passive: true });
   const resize = new ResizeObserver(() => {
-    const nextTop = demo.getBoundingClientRect().top + scrollY;
-    if (aligned && nextTop !== demoTop && demo.offsetHeight === innerHeight) {
-      demo.scrollIntoView({ block: 'start' });
-    }
+    const nextTop = centeredTop();
+    if (root.classList.contains('demo-centered') && nextTop !== demoTop) window.scrollTo(0, nextTop);
     demoTop = nextTop;
     size();
   });

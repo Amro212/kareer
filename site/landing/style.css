@@ -120,6 +120,8 @@ details p { padding: 0 60px 28px 4px; font-size: 19px; text-wrap: pretty; }
   details p { padding-right: 10px; }
 }
 
+/* While the demo is centered, its resize handler owns the page scroll position. */
+html.demo-centered { overflow-anchor: none; }
 .demo-frame { aspect-ratio: 1240 / 780; --demo-width: 1240; }
 @media (max-width: 1024px), (max-height: 540px) {
   .nav { position: absolute; translate: none; background: transparent; box-shadow: none; pointer-events: none; }
@@ -129,7 +131,6 @@ details p { padding: 0 60px 28px 4px; font-size: 19px; text-wrap: pretty; }
     grid-template-rows: auto minmax(240px, 1fr) auto auto;
     grid-template-columns: minmax(0, 1fr);
     height: 100dvh;
-    overflow-anchor: none;
     width: min(100% - 16px, 1000px);
     padding-block: 10px;
   }

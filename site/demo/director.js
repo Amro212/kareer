@@ -178,10 +178,7 @@ export function createDirector({ model, reset, activate, tell, cursor, root }) {
     say('Edit it here, then download a PDF or Word file.');
     await wait(token, 900);
     const summary = page('materials').querySelector('#document-editor p');
-    if (summary) {
-      if (root.clientWidth <= 1024) summary.closest('.document-stage').scrollIntoView({ block: 'start' });
-      await move(token, summary);
-    }
+    if (summary) await move(token, summary);
   }
 
   const scenes = { fill, review, rewrite, profile, documents };

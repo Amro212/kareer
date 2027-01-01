@@ -151,6 +151,40 @@ test('the real extension demo loads on the homepage', async ({ page }) => {
   await expect(page.locator('.demo-label')).toContainText('This is the real Kareer extension.');
 });
 
+async function openDemoForResize(page, width, height) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width, height });
+  await page.goto('/#demo');
+  // Avoid re-rendering the decorative WebGL background for every resize in software.
+  await page.addStyleTag({ content: '#storm { display: none }' });
+}
+
+test('the tailored document stays in view across laptop, tablet and phone layouts', async ({ page }) => {
+  test.setTimeout(60000);
+  await openDemoForResize(page, 1102, 720);
+  const scene = page.locator('[data-scene="documents"]');
+  await scene.click();
+  const docs = page.frameLocator('.demo-frame iframe').frameLocator('iframe[title="Kareer applications and documents"]');
+  const firstParagraph = docs.locator('#document-editor p').first();
+  await expect(firstParagraph).toBeInViewport({ ratio: 0.95, timeout: 25000 });
+  await expect(scene).not.toHaveClass(/playing/);
+
+  // Check actual text through both iframes without scrolling it into view in the test.
+  for (const [width, height] of [
+    [1440, 900], [1280, 720], [1025, 541], [1024, 768], [844, 390], [320, 568], [393, 659],
+    [1024, 541], [1024, 640], [1024, 900], [1102, 390], [1102, 720],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(docs.locator('#paper-header')).toBeInViewport({ ratio: 0.95 });
+    await expect(firstParagraph).toBeInViewport({ ratio: 0.95 });
+  }
+
+  await docs.getByRole('tab', { name: 'Cover letter' }).click();
+  await docs.getByRole('button', { name: 'Generate cover letter' }).click();
+  await expect(docs.locator('#letter-context')).toBeInViewport({ ratio: 0.95, timeout: 15000 });
+  await expect(firstParagraph).toBeInViewport({ ratio: 0.95 });
+});
+
 test('pricing credit estimator gives a labeled range and a plan fit', async ({ page }) => {
   await page.goto('/pricing/');
   await expect(page.getByRole('rowheader', { name: 'Local tools' })).toBeVisible();
@@ -355,9 +389,7 @@ test('mobile demo controls and submit confirmation stay visible without overlapp
 });
 
 test('the live mobile demo keeps the form and review actions in view through rotation', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/#demo');
+  await openDemoForResize(page, 320, 568);
   const demo = page.locator('[data-demo]');
   const browser = page.frameLocator('.demo-frame iframe');
   const job = browser.frameLocator('.stage iframe');

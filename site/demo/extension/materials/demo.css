@@ -3,6 +3,6 @@
   .materials .workspace { height: auto; min-height: 100dvh; }
   .materials .jobs .app-navigation { flex-wrap: wrap; }
   .materials .workspace main { overflow: visible; }
-  .materials .workspace .document-stage { height: 100dvh; }
+  .materials .workspace .document-stage { height: max(100dvh, 360px); }
   .materials .workspace #edit-panel { overflow: visible; }
 }
