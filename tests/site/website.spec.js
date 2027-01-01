@@ -377,3 +377,55 @@ for (const theme of ['dark', 'light']) {
     }
   });
 }
+
+test('the desktop header reveals in its own row and the mobile header scrolls away', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await page.goto('/setup/?theme=dark');
+  const row = page.locator('.nav-row');
+  const scrollPane = page.locator('.page-scroll');
+  await expect(page.getByRole('button', { name: 'Use light theme' })).toHaveCount(1);
+  await page.keyboard.press('PageDown');
+  await expect(row).toHaveCSS('height', '0px');
+  await scrollPane.evaluate(el => el.scrollBy(0, -80));
+  await expect(row).not.toHaveClass(/away/);
+  const headerBox = await row.boundingBox();
+  expect(headerBox.height).toBeGreaterThan(40);
+  expect((await scrollPane.boundingBox()).y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
+  await page.locator('.reading-toc a[href="#profile"]').click();
+  const section = page.locator('#profile');
+  await expect(section.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 0.99 });
+
+  await scrollPane.evaluate(el => el.scrollBy(0, 160));
+  await expect(row).toHaveCSS('height', '0px');
+  await page.locator('#main').evaluate(el => el.focus({ preventScroll: true }));
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.nav-install')).toBeFocused();
+  await expect.poll(() => row.evaluate(el => el.offsetHeight)).toBeGreaterThan(40);
+
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/setup/?theme=dark');
+  await expect(row).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, 550));
+  await expect(row).not.toBeInViewport();
+  await page.evaluate(() => window.scrollBy(0, -100));
+  await expect(row).not.toBeInViewport();
+});
+
+test('animated theme changes do not snapshot the live page', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    window.snapshotCount = 0;
+    const start = document.startViewTransition;
+    document.startViewTransition = function (update) {
+      window.snapshotCount++;
+      return start.call(this, update);
+    };
+  });
+  await page.goto('/?theme=light');
+  await page.getByRole('button', { name: 'Use dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Use light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await page.evaluate(() => window.snapshotCount)).toBe(0);
+});

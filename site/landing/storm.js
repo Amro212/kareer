@@ -1,4 +1,4 @@
-import { clamp, isDark, loop, onTheme, pointer, smooth, still } from './page.js';
+import { clamp, isDark, loop, mix, onTheme, pointer, smooth, still } from './page.js';
 
 const PAGES = [
   ['Job application', 'First name', 'Last name', 'Email', 'Phone', 'Street address'],
@@ -143,9 +143,21 @@ export function storm(canvas, { hero, frame, closing }) {
   gl.enable(gl.DEPTH_TEST);
 
   const mouse = pointer(); let clock = 40, intro = still.matches ? 1 : 0, width = 0, height = 0;
-  onTheme(dark => { gl.uniform3fv(at.ground, dark ? [.063, .075, .047] : [.863, .863, .796]); gl.uniform1f(at.dark, dark ? 1 : 0); });
+  // Blend the lighting inside the live render loop so the paper keeps moving.
+  const themeDuration = .48;
+  let darkMix = Number(isDark()), fromDark = darkMix, targetDark = darkMix, themeElapsed = themeDuration;
+  onTheme(dark => {
+    fromDark = darkMix;
+    targetDark = Number(dark);
+    themeElapsed = 0;
+  });
 
   return loop(canvas, (_, delta) => {
+    themeElapsed = Math.min(themeDuration, themeElapsed + delta);
+    const themeProgress = still.matches ? 1 : smooth(0, themeDuration, themeElapsed);
+    darkMix = mix(fromDark, targetDark, themeProgress);
+    gl.uniform1f(at.dark, darkMix);
+    gl.uniform3f(at.ground, mix(.863, .063, darkMix), mix(.863, .075, darkMix), mix(.796, .047, darkMix));
     const ratio = Math.min(devicePixelRatio, 1.75), w = canvas.clientWidth, h = canvas.clientHeight;
     if (w !== width || h !== height) { width = w; height = h; canvas.width = w * ratio; canvas.height = h * ratio; gl.viewport(0, 0, canvas.width, canvas.height); }
     const box = (frame || canvas).getBoundingClientRect(), end = (closing || canvas).getBoundingClientRect();

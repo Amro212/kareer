@@ -5,7 +5,10 @@
 body { background: radial-gradient(circle at 50% 45%, var(--glow), transparent 62%) fixed; }
 h1, h2 { font-weight: 800; font-stretch: 75%; letter-spacing: -.028em; }
 
-.nav nav { padding: 4px; border: 2px solid var(--scene-line); border-radius: 14px; background: var(--scene); }
+.nav { background: var(--ground); border-bottom: 1px solid var(--scene-line); }
+.nav .brand { padding: 7px 0; background: transparent; border: 0; }
+.nav .theme { width: 42px; height: 42px; }
+.nav .button.small { min-height: 42px; }
 .nav nav a { border-radius: 9px; }
 .nav nav a:hover { background: var(--lime); color: var(--ink); }
 .brand { padding: 7px 13px 7px 9px; border: 2px solid var(--scene-line); border-radius: 12px; background: var(--scene); }

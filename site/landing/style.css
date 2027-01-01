@@ -7,7 +7,7 @@ h2 { font-size: clamp(58px, 8.6vw, 136px); }
 
 .button.big { min-height: 72px; padding-inline: 40px; font-size: 23px; }
 
-.hero, .closing { display: grid; place-items: center; min-height: 100vh; min-height: 100svh; padding: 100px 20px 60px; text-align: center; }
+.hero, .closing { display: grid; place-items: center; min-height: 100vh; min-height: 100svh; padding: 40px 20px 60px; text-align: center; }
 .eye { position: relative; }
 .eye::before { content: ''; position: absolute; z-index: -1; inset: -16% -14%; background: radial-gradient(closest-side, var(--ground) 45%, transparent); opacity: .85; }
 h1 { font-size: clamp(76px, min(14.2vw, 25vh), 232px); }
@@ -119,7 +119,6 @@ details p { padding: 0 60px 28px 4px; font-size: 19px; text-wrap: pretty; }
 
 .demo-frame { aspect-ratio: 1240 / 780; --demo-width: 1240; }
 @media (max-width: 1024px), (max-height: 540px) {
-  .nav { position: absolute; }
   .show { padding: 0 0 40px; }
   .demo {
     display: grid;

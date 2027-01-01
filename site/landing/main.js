@@ -1,5 +1,5 @@
 import { animate, scroll, stagger } from 'motion';
-import { once, still } from './page.js';
+import { desktopNav, once, pageScroll, still } from './page.js';
 import { storm } from './storm.js';
 
 const $ = selector => document.querySelector(selector), all = selector => [...document.querySelectorAll(selector)];
@@ -16,13 +16,25 @@ if (still.matches) {
   animate(0, 1, { duration: .5, delay: 1.12, ease: [.7, 0, .2, 1], onUpdate: value => mark.style.setProperty('--swipe', value) });
   animate('.hero .lede, .hero .cta', { y: [70, 0], rotate: [2.5, 0], opacity: [0, 1] }, { type: 'spring', stiffness: 170, damping: 19, delay: stagger(.12, { startDelay: .95 }) });
 
+  // Scroll-linked effects follow the desktop reading pane or the mobile document.
+  const scrollEffects = [];
+  const track = (animation, options) => scrollEffects.push({ animation, options });
   all('.sheet').forEach((sheet, index) => {
     const inner = sheet.firstElementChild, lean = [-7, 8, -6][index], rest = [-.7, .6, 0][index];
-    scroll(animate(inner, { rotate: [lean, rest], scale: [.86, 1], y: [120, 0] }, { ease: [.2, .7, .3, 1] }), { target: sheet, offset: ['start end', 'start 9vh'] });
+    track(animate(inner, { rotate: [lean, rest], scale: [.86, 1], y: [120, 0] }, { ease: [.2, .7, .3, 1] }), { target: sheet, offset: ['start end', 'start 9vh'] });
   });
-  scroll(animate('.page.left', { rotate: [0, -11], x: ['0%', '-13%'] }, { ease: 'linear' }), { target: $('.fan'), offset: ['start end', 'center center'] });
-  scroll(animate('.page.right', { rotate: [0, 11], x: ['0%', '13%'] }, { ease: 'linear' }), { target: $('.fan'), offset: ['start end', 'center center'] });
-  all('.sites li').forEach((item, index) => scroll(animate(item, { x: [index % 2 ? '38vw' : '-38vw', '0vw'], rotate: [index % 2 ? 5 : -5, 0] }, { ease: [.2, .8, .3, 1] }), { target: item, offset: ['start 1.15', 'start .68'] }));
+  track(animate('.page.left', { rotate: [0, -11], x: ['0%', '-13%'] }, { ease: 'linear' }), { target: $('.fan'), offset: ['start end', 'center center'] });
+  track(animate('.page.right', { rotate: [0, 11], x: ['0%', '13%'] }, { ease: 'linear' }), { target: $('.fan'), offset: ['start end', 'center center'] });
+  all('.sites li').forEach((item, index) => track(animate(item, { x: [index % 2 ? '38vw' : '-38vw', '0vw'], rotate: [index % 2 ? 5 : -5, 0] }, { ease: [.2, .8, .3, 1] }), { target: item, offset: ['start 1.15', 'start .68'] }));
+
+  let stopTracking = [];
+  const trackScroll = () => {
+    for (const stop of stopTracking) stop();
+    const container = desktopNav.matches ? pageScroll : document.scrollingElement;
+    stopTracking = scrollEffects.map(({ animation, options }) => scroll(animation, { ...options, container }));
+  };
+  desktopNav.addEventListener('change', trackScroll);
+  trackScroll();
 
   for (const word of all('mark')) word.style.setProperty('--drawn', '0%');
   once([$('.page.front')], page => page.querySelectorAll('mark').forEach((word, index) => setTimeout(() => word.style.setProperty('--drawn', '100%'), 250 + index * 260)), '0px 0px -45% 0px');
@@ -47,7 +59,8 @@ if (still.matches) {
 let presses = 0;
 $('#press').addEventListener('click', () => {
   const pad = $('.stamp-pad');
-  if (pad.getBoundingClientRect().bottom > innerHeight) {
+  const visibleBottom = desktopNav.matches ? pageScroll.getBoundingClientRect().bottom : innerHeight;
+  if (pad.getBoundingClientRect().bottom > visibleBottom) {
     pad.scrollIntoView({ block: 'center', behavior: still.matches ? 'instant' : 'smooth' });
   }
   $('#stamped').textContent = `Checked by you. ${presses++ ? 'Again.' : 'This button sends nothing.'}`;

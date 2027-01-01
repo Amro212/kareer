@@ -12,25 +12,6 @@ import { chromeStore, firefoxStore } from './browser-stores';
 const github = 'https://github.com/Amro212/kareer';
 const setup = '/setup/';
 
-function Brand() {
-  return <a className="brand" href="/" aria-label="Kareer home"><svg viewBox="0 0 100 100" aria-hidden="true"><path fillRule="evenodd" d="M41.1 12.3 29.7 12.2 28.8 12.5 9.8 31 9.2 32.1 9 36.8V81.8L9.3 83.6 10.1 85.2 11.4 86.6 13 87.5 14.2 87.8H40.6L41.2 87.6 41.8 86.9 41.9 13.2ZM36 16.1V28.5L35.9 31.7H14.7L14.5 31.5 30.6 16ZM68.6 31.8 42.6 58 69.5 87.4H90.2L64.9 57.8 91 31.8Z"/></svg><span>kareer</span></a>;
-}
-
-function Header() {
-  return <>
-    <a className="skip" href="#main">Skip to content</a>
-    <header className="nav">
-      <Brand />
-      <nav aria-label="Page"><a href="/#demo">Demo</a><a href="/#documents">Résumés</a><a href="/#pricing">Pricing</a><a href="/#faq">FAQ</a></nav>
-      <div className="nav-end">
-        <button className="theme" type="button" data-theme-toggle aria-label="Use dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><mask id="moon"><rect width="24" height="24" fill="#fff"/><circle className="moon-bite" cx="25" cy="3" r="8" fill="#000"/></mask><circle className="sun" cx="12" cy="12" r="5" mask="url(#moon)"/><g className="rays"><path d="M12 1.5v2.6M12 19.9v2.6M1.5 12h2.6M19.9 12h2.6M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></g></svg></button>
-        <a className="button small nav-install" data-install href={setup}>Get Kareer free</a>
-      </div>
-    </header>
-    <canvas className="backdrop" id="storm" aria-hidden="true"></canvas>
-  </>;
-}
-
 function Setup() {
   return <div className="reading-page wrap"><div className="reading-intro"><a href="/" className="back-link">← Back to Kareer</a><h1>Install and use Kareer</h1><p>Install Kareer for desktop Chrome or Firefox. Save your profile to autofill applications for free, then review and edit your answers before you submit.</p></div><div className="reading-layout"><aside className="reading-toc"><span>GET UP AND RUNNING</span><a href="#browser">Install Kareer</a><a href="#profile">Save your profile</a><a href="#first-run">Fill your first application</a><a href="#key">Activate optional AI</a><a href="#costs">Understand costs</a><a href="#troubleshooting">Need a hand?</a></aside><article className="reading-content">
     <section id="browser">
@@ -171,5 +152,5 @@ function Security() {
 
 export function App({ page = 'setup', children }: { page?: string; children?: ReactNode }) {
   useEffect(() => { void import('./storm-shell'); }, []);
-  return <><Header /><main id="main">{page === 'ats-resume-checker' ? children : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><a className="button" href="/">Back to Kareer</a></section>}</main></>;
+  return <main id="main" tabIndex={-1}>{page === 'ats-resume-checker' ? children : page === 'setup' ? <Setup /> : page === 'privacy' ? <Privacy /> : page === 'security' ? <Security /> : page === 'terms' ? <Terms /> : page === 'pricing' ? <Pricing /> : page === 'compatibility' ? <Compatibility /> : page === 'tailoring' ? <TailoringGuide /> : page === 'simplify-comparison' ? <SimplifyComparison /> : <section className="not-found"><h1>This page went<br />off-script.</h1><p>Let’s get you back to something useful.</p><a className="button" href="/">Back to Kareer</a></section>}</main>;
 }
