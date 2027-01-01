@@ -1,8 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 const offers = JSON.parse(readFileSync(new URL('../../src/core/offers.json', import.meta.url), 'utf8'));
 const credits = JSON.parse(readFileSync(new URL('../../src/core/credits.json', import.meta.url), 'utf8'));
+
+const publicRoutes = ['/setup/', '/compatibility/', '/pricing/', '/privacy/', '/security/', '/terms/',
+  '/tools/ats-resume-checker/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/'];
 
 test('SEO pages expose their core content without scripts', async ({ browser, baseURL, request }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
@@ -267,12 +273,11 @@ test('footer links and FAQ store links work without scripts on every public page
     'https://chromewebstore.google.com/detail/kareer/gnbkbdbpajlpclicmapjghpodogkgblf',
     'https://addons.mozilla.org/addon/kareer/',
   ];
-  const routes = ['/setup/', '/compatibility/', '/pricing/', '/privacy/', '/security/', '/terms/',
-    '/tools/ats-resume-checker/', '/compare/simplify-alternative/', '/guides/tailor-resume-and-cover-letter/'];
+
   const github = 'https://github.com/Amro212/kareer';
-  const expected = [...stores, ...routes, github, github + '/issues', '/llms.txt'].sort();
+  const expected = [...stores, ...publicRoutes, github, github + '/issues', '/llms.txt'].sort();
   try {
-    for (const route of ['/', ...routes, '/purchase/complete/', '/404.html']) {
+    for (const route of ['/', ...publicRoutes, '/purchase/complete/', '/404.html']) {
       await page.goto(route);
       const links = page.getByRole('contentinfo').getByRole('link');
       expect(await links.evaluateAll(nodes => nodes.map(a => a.getAttribute('href')).sort()), route).toEqual(expected);
@@ -341,3 +346,34 @@ test('the live mobile demo keeps the form and review actions in view through rot
     else expect(panel.y).toBeGreaterThanOrEqual(form.y + form.height - 1);
   }
 });
+
+for (const theme of ['dark', 'light']) {
+  test(`public pages meet text contrast requirements in ${theme} mode`, async ({ page }) => {
+    test.setTimeout(90000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const route of ['/', ...publicRoutes, '/purchase/complete/', '/404.html']) {
+      await page.goto(`${route}?theme=${theme}`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await page.evaluate(() => {
+        for (const details of document.querySelectorAll('details')) details.open = true;
+      });
+
+      if (route === '/') {
+        // The sheet must have an opaque surface. A background image causes axe
+        // to skip the heading and labels and used to obscure this regression.
+        const sheet = page.locator('.sheet-in').first();
+        const folder = page.locator('.folder');
+        await expect(sheet).toHaveCSS('background-image', 'none');
+        await expect(sheet).toHaveCSS('background-color', await folder.evaluate(el => getComputedStyle(el).backgroundColor));
+        await expect(page.locator('.copies')).toHaveClass(/filled/);
+      }
+
+      await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+      const failures = await page.evaluate(async () => {
+        const { violations } = await window.axe.run({ runOnly: ['color-contrast'] });
+        return violations.flatMap(rule => rule.nodes.map(node => [node.target, node.failureSummary]));
+      });
+      expect.soft(failures, route).toEqual([]);
+    }
+  });
+}

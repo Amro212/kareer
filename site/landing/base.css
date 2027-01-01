@@ -55,15 +55,14 @@ main { position: relative; z-index: 1; overflow-x: clip; }
 .demo { width: min(1280px, calc(100vw - 48px)); margin-inline: auto; }
 .scene-short { display: none; }
 .demo-scenes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 20px; }
-.demo-scenes button { position: relative; overflow: hidden; min-height: 48px; padding: 0 20px; border: 2px solid var(--scene-line, currentColor); border-radius: 12px; background: var(--scene, transparent); font-weight: 650; font-size: 17px; isolation: isolate; transition: translate .2s var(--out), color .2s; }
+.demo-scenes button { position: relative; overflow: hidden; min-height: 48px; padding: 0 20px; border: 2px solid var(--scene-line, currentColor); border-radius: 12px; background: var(--scene, transparent); font-weight: 650; font-size: 17px; isolation: isolate; transition: translate .2s var(--out); }
 .demo-scenes button::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--lime); scale: 0 1; transform-origin: 0 50%; }
 .demo-scenes button:hover { translate: 0 -3px; }
 .demo-scenes button:active { translate: 0 1px; }
 .demo-scenes button[aria-pressed='true'] { color: var(--ink); }
 .demo-scenes button[aria-pressed='true']::before { scale: 1; }
-.demo-scenes button.playing { color: var(--scene-text, inherit); }
 .demo-scenes button.playing::before { animation: play var(--length, 9s) linear both; }
-.demo-scenes button.playing { background: color-mix(in srgb, var(--lime) 38%, var(--scene-solid, var(--ground))); color: var(--text); }
+.demo-scenes button.playing { background: color-mix(in srgb, var(--lime) 38%, var(--scene)); color: var(--ink); }
 [data-theme='dark'] .demo-scenes button.playing { background: #45532a; color: #fff; }
 @keyframes play { from { scale: 0 1; } to { scale: .97 1; } }
 [data-theme='dark'] .demo-scenes button.playing::before { background: #597323; }
