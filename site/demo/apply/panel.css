@@ -1,0 +1,51 @@
+/* Inside the real extension's shadow root, only in the embedded browser. */
+@media (max-width: 1024px) {
+  .kr-widget-container { position: static; width: auto; }
+  .kr-panel {
+    position: static;
+    width: clamp(282px, 49vw, 420px);
+    max-width: none;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr) auto;
+    animation: none;
+    box-shadow: none;
+  }
+  .kr-header { display: contents; }
+  .kr-header-title { padding-left: 8px; gap: 4px; }
+  .kr-version-tag, .kr-model-chip { display: none; }
+  .kr-header-actions { grid-column: 3; grid-row: 1; }
+  .kr-close-btn { min-width: 30px; min-height: 34px; justify-content: center; }
+  .kr-nav-tabs { grid-area: 1 / 2; padding: 4px; border: none; gap: 2px; }
+  .kr-tab-btn { padding: 6px 3px; min-height: 32px; }
+  .kr-tab-btn svg { display: none; }
+  .kr-content { grid-column: 1 / 4; border-top: 1px solid var(--kr-line); padding: 6px; gap: 8px; }
+  .kr-workflow-card { flex: none; min-height: min(100%, 340px); justify-content: space-between; padding: 8px; gap: 6px; }
+  .kr-workflow-heading-details { gap: 4px; }
+  .kr-workflow-heading-details .kr-card-title, .kr-strength-chip { display: none; }
+  .kr-wf-reason { padding: 4px 6px; }
+  .kr-wf-metrics { gap: 6px; flex-wrap: wrap; }
+  .kr-btn { white-space: normal; }
+  .kr-card { padding: 8px; }
+}
+@media (max-width: 529px) {
+  .kr-panel { height: clamp(min(214px, 60vh), 56vh, 340px); width: 100vw; border-left: 0; border-top: 2px solid var(--kr-line-strong); }
+}
+@media (max-height: 470px) {
+  .kr-workflow-card { gap: 4px; padding: 5px; }
+  .kr-wf-job-company, .kr-wf-step-bar-container, .kr-wf-metric:first-child { display: none; }
+}
+
+@media (max-width: 350px), (max-height: 320px) {
+  #kr-autofill-btn { padding-inline: 3px; font-size: 12px; }
+  .kr-header-title span:not(.kr-brand-mark) { display: none; }
+}
+@media (max-height: 375px) {
+  .kr-wf-metrics { display: none; }
+  .kr-wf-reason { line-height: 1.2; }
+}
+
+@media (max-height: 220px) {
+  .kr-wf-job-title { display: none; }
+  .kr-content { padding: 3px; }
+  .kr-workflow-card { padding: 4px; gap: 2px; }
+}

@@ -28,6 +28,11 @@ const pages = {
 const patches = {
   // The extension stays out of iframes; the demo page is one.
   'targets/extension/content/index.js': [['window.self === window.top', 'true']],
+  // Only the embedded demo docks the drawer alongside the job form on mobile.
+  'core/ui.js': [
+    ['const STYLES =', "import demoPanelStyles from '/demo/apply/panel.css?inline';\nconst STYLES ="],
+    ['styleEl.textContent = STYLES;', 'styleEl.textContent = STYLES + demoPanelStyles;'],
+  ],
   'core/main.js': [['window.self !== window.top', 'false']],
   // PDF and Word export carries several megabytes of fonts, so load it on first use.
   'targets/extension/background/materials.js': [[

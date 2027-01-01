@@ -314,3 +314,28 @@ test('mobile demo controls and submit confirmation stay visible without overlapp
     expect(Math.abs(label.x + label.width / 2 - width / 2)).toBeLessThan(2);
   }
 });
+
+test('the live mobile demo keeps the form and review actions in view through rotation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 393, height: 659 });
+  await page.goto('/#demo');
+  const demo = page.locator('[data-demo]');
+  const browser = page.frameLocator('.demo-frame iframe');
+  const job = browser.frameLocator('.stage iframe');
+  await demo.locator('[data-scene="fill"]').click();
+  await expect(job.locator('.kr-wf-badge')).toHaveText('READY FOR REVIEW', { timeout: 20000 });
+  await expect(demo.locator('.playing')).toHaveCount(0);
+
+  for (const [width, height] of [[393, 659], [375, 548], [320, 568], [844, 390], [430, 932]]) {
+    await page.setViewportSize({ width, height });
+    await expect(demo.locator('.demo-scenes')).toBeInViewport({ ratio: 0.99 });
+    await expect(demo.locator('.demo-label')).toBeInViewport({ ratio: 0.99 });
+    await expect(job.locator('#first_name')).toBeInViewport({ ratio: 0.99 });
+    await expect(job.locator('.kr-wf-badge')).toBeInViewport({ ratio: 0.99 });
+    await expect(job.locator('#kr-autofill-btn')).toBeInViewport({ ratio: 0.99 });
+    const form = await job.locator('.application').boundingBox();
+    const panel = await job.locator('.kr-panel').boundingBox();
+    if (width > height) expect(panel.x).toBeGreaterThanOrEqual(form.x + form.width - 1);
+    else expect(panel.y).toBeGreaterThanOrEqual(form.y + form.height - 1);
+  }
+});

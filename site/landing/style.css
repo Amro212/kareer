@@ -128,9 +128,35 @@ details p { padding: 0 60px 28px 4px; font-size: 19px; text-wrap: pretty; }
   .sheet-in { min-height: 76vh; gap: 22px; }
   .copies { gap: 12px; } .copy { grid-column: 1 / -1; } .copy:nth-child(4) { display: none; }
   .labels li { grid-template-columns: 1fr auto; } .labels b { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
-  .demo-scenes { margin-bottom: 16px; }
-  .demo-frame { height: clamp(340px, 70svh, 740px); }
-  .demo-caption { margin-top: 16px; }
-  .show { padding: 16px 0 56px; }
   details p { padding-right: 10px; }
+}
+
+.demo-frame { aspect-ratio: 1240 / 780; --demo-width: 1240; }
+@media (max-width: 1024px), (max-height: 540px) {
+  .nav { position: absolute; }
+  .show { padding: 0 0 40px; }
+  .demo {
+    display: grid;
+    grid-template-rows: auto minmax(240px, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    height: 100dvh;
+    overflow-anchor: none;
+    width: min(100% - 16px, 1000px);
+    padding-block: 10px;
+  }
+  .scene-full { display: none; }
+  .scene-short { display: inline; }
+  .demo-scenes { margin: 0 0 8px; gap: 4px; }
+  .demo-scenes button { flex: 1 0 auto; min-height: 44px; font-size: clamp(13px, 3.7vw, 17px); padding: 4px; border-radius: 9px; }
+  .demo-frame { --demo-width: 0; aspect-ratio: auto; min-height: 0; }
+  .demo-caption, .demo-label { width: 100%; padding: 6px 8px; text-wrap: balance; }
+  .demo-caption { margin-top: 8px; font-size: 17px; line-height: 1.15; border-radius: 10px 10px 0 0; }
+  .demo-label { padding-top: 0; font-size: 13px; line-height: 1.25; border-radius: 0 0 10px 10px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .demo { padding-block: 4px; grid-template-rows: auto minmax(180px, 1fr) auto; grid-template-columns: 1fr 1fr; }
+  .demo-scenes, .demo-frame { grid-column: 1 / -1; }
+  .demo-scenes { margin-bottom: 4px; }
+  .demo-scenes button { min-height: 34px; font-size: 14px; }
+  .demo-caption, .demo-label { margin: 4px 0 0; padding: 3px; border-radius: 0; font-size: 13px; align-content: center; }
 }

@@ -1,0 +1,8 @@
+/* Let the toolbar scroll away so the page preview can fill a short demo tab. */
+@media (max-width: 1024px) {
+  .materials .workspace { height: auto; min-height: 100dvh; }
+  .materials .jobs .app-navigation { flex-wrap: wrap; }
+  .materials .workspace main { overflow: visible; }
+  .materials .workspace .document-stage { height: 100dvh; }
+  .materials .workspace #edit-panel { overflow: visible; }
+}

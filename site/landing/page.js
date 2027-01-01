@@ -98,12 +98,14 @@ function mountDemo(demo) {
   } };
 
   function size() {
-    const width = frame.clientWidth, narrow = matchMedia('(max-width: 860px)').matches;
-    const inner = narrow ? Math.max(width, 360) : Math.max(1240, width);
+    if (!iframe) return;
+    // Reflow the real demo at phone dimensions. Only scale the desktop artboard.
+    const width = frame.clientWidth;
+    const inner = Math.max(width, Number(getComputedStyle(frame).getPropertyValue('--demo-width')));
     const scale = width / inner;
-    frame.style.height = narrow ? '' : `${780 * scale + 4}px`;
-    const height = narrow ? frame.clientHeight / scale : 780;
-    if (iframe) { iframe.style.width = `${inner}px`; iframe.style.height = `${height}px`; iframe.style.transform = `scale(${scale})`; }
+    iframe.style.width = `${inner}px`;
+    iframe.style.height = `${frame.clientHeight / scale}px`;
+    iframe.style.transform = `scale(${scale})`;
   }
   function load() {
     if (iframe) return;
@@ -113,7 +115,13 @@ function mountDemo(demo) {
   }
   function play(scene) { touring = false; load(); if (ready) send('scene', { scene }); else wanted = scene; mark(scene, true); }
 
-  for (const button of buttons) button.addEventListener('click', () => play(button.dataset.scene));
+  for (const button of buttons) button.addEventListener('click', () => {
+    const box = demo.getBoundingClientRect();
+    if (box.height <= innerHeight && (box.top < 0 || box.bottom > innerHeight)) {
+      demo.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    play(button.dataset.scene);
+  });
   for (const link of document.querySelectorAll('[data-show]')) link.addEventListener('click', () => {
     demo.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
     play(link.dataset.show);
@@ -139,7 +147,26 @@ function mountDemo(demo) {
   });
   onTheme(dark => send('theme', { theme: dark ? 'dark' : 'light' }));
 
-  new ResizeObserver(size).observe(frame); size();
+  // Keep a demo that was aligned to the screen in place when the hero reflows on rotation.
+  let demoTop = demo.getBoundingClientRect().top + scrollY;
+  let aligned = Math.abs(scrollY - demoTop) < 2;
+  addEventListener('scroll', () => {
+    // Safari can adjust scrollY before delivering the corresponding resize.
+    if (Math.abs(demo.getBoundingClientRect().top + scrollY - demoTop) < 1) {
+      aligned = Math.abs(scrollY - demoTop) < 2;
+    }
+  }, { passive: true });
+  const resize = new ResizeObserver(() => {
+    const nextTop = demo.getBoundingClientRect().top + scrollY;
+    if (aligned && nextTop !== demoTop && demo.offsetHeight === innerHeight) {
+      demo.scrollIntoView({ block: 'start' });
+    }
+    demoTop = nextTop;
+    size();
+  });
+  resize.observe(frame);
+  const hero = document.querySelector('.hero');
+  if (hero) resize.observe(hero);
   new IntersectionObserver(([entry], observer) => { if (entry.isIntersecting) { observer.disconnect(); load(); } }, { rootMargin: '900px' }).observe(frame);
   new IntersectionObserver(([entry]) => { watched = entry.isIntersecting; start(); }, { threshold: .45 }).observe(frame);
 }

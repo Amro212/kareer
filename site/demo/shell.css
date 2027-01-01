@@ -31,4 +31,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cursor::before { content: ''; position: absolute; top: -13px; left: -11px; width: 36px; height: 36px; border-radius: 50%; background: #c5f55a; opacity: 0; scale: .2; }
 .cursor.press::before { animation: press .45s ease-out; }
 @keyframes press { 0% { opacity: .85; scale: .2; } 100% { opacity: 0; scale: 1.7; } }
-@media (max-width: 640px) { .tab { max-width: 46%; } }
+.tab span:last-child { display: none; }
+@media (max-width: 420px) {
+  .tabs:has(> :nth-child(3)) .tab span:first-of-type { display: none; }
+  .tabs:has(> :nth-child(3)) .tab span:last-child { display: inline; }
+}
+@media (max-width: 1024px) {
+  .bar { display: flex; align-items: center; justify-content: space-between; }
+  .tabs { min-width: 0; padding: 4px 0 0 6px; }
+  .tab { font-size: 13px; padding: 0 8px; gap: 4px; height: 36px; max-width: none; }
+  .tab i { width: 8px; height: 8px; }
+  .tools { padding: 3px 5px; gap: 2px; background: transparent; }
+  .tools button { width: 34px; height: 34px; }
+  .address { display: none; }
+  .popup-frame { top: 40px; max-height: calc(100% - 44px); }
+}

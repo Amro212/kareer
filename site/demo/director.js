@@ -49,6 +49,7 @@ export function createDirector({ model, reset, activate, tell, cursor, root }) {
   }
 
   async function click(token, element) {
+    element.scrollIntoView({ block: 'nearest' });
     await move(token, element);
     await wait(token, 160);
     cursor.classList.remove('press'); void cursor.offsetWidth; cursor.classList.add('press');
@@ -69,6 +70,7 @@ export function createDirector({ model, reset, activate, tell, cursor, root }) {
     await until(token, () => inPanel('.kr-content'));
     const run = inPanel('.kr-tab-btn[data-tab="home"]');
     if (run && run.getAttribute('aria-selected') !== 'true' && !run.classList.contains('active')) await click(token, run);
+    inPanel('.kr-content').scrollTop = 0;
   }
 
   const isFilled = () => Boolean(page('apply')?.querySelector('#reliable')?.value && page('apply').querySelector('#why').value);
@@ -84,13 +86,18 @@ export function createDirector({ model, reset, activate, tell, cursor, root }) {
     await until(token, isFilled, 30000);
     await until(token, () => /submit/i.test(inPanel('#kr-autofill-btn')?.textContent || ''), 20000);
     await wait(token, 500);
-    page('apply').querySelector('#why').scrollIntoView({ block: 'center', behavior: reduced.matches ? 'auto' : 'smooth' });
-    say('Filled and waiting. Nothing is sent until Alex submits it.');
-    if (root.clientWidth < 700) {
-      await wait(token, 1200);
-      const close = inPanel('#kr-close-panel-btn');
-      if (close) await click(token, close);
+    const form = page('apply');
+    // Dismiss the floating rewrite toolbar left by the last autofilled textarea.
+    form.activeElement?.blur();
+    inPanel('.kr-content').scrollTop = 0;
+    const behavior = reduced.matches ? 'auto' : 'smooth';
+    if (root.clientWidth <= 1024) {
+      const application = form.querySelector('.application');
+      application.scrollBy({ top: form.querySelector('form').getBoundingClientRect().top - 6, behavior });
+    } else {
+      form.querySelector('#why').scrollIntoView({ block: 'center', behavior });
     }
+    say('Filled and waiting. Nothing is sent until Alex submits it.');
   }
 
   async function ensureFilled(token) {
@@ -120,10 +127,20 @@ export function createDirector({ model, reset, activate, tell, cursor, root }) {
     say('Not quite right? Click into the answer.');
     await click(token, area); area.focus({ preventScroll: true });
     const button = await until(token, () => { const node = page('apply').querySelector('#kareer-inline-rewrite')?.shadowRoot?.querySelector('.kr-rewrite-btn'); return node?.getClientRects().length ? node : null; });
+    // Leave room above the field for the real toolbar, which wraps on small phones.
+    const application = area.closest('.application');
+    const toolbar = page('apply').querySelector('#kareer-inline-rewrite');
+    const revealAnswer = () => {
+      if (application.scrollHeight <= application.clientHeight) return;
+      const gap = Math.max(toolbar.offsetHeight + 14, (application.clientHeight - area.offsetHeight) / 2);
+      application.scrollBy(0, area.getBoundingClientRect().top - gap);
+    };
+    revealAnswer();
     await wait(token, 400);
     say('Ask for another version, or just type over it.');
     await click(token, button);
     await until(token, () => area.value !== before);
+    revealAnswer();
     say('A new draft, ready to edit.');
   }
 
@@ -159,7 +176,10 @@ export function createDirector({ model, reset, activate, tell, cursor, root }) {
     say('Edit it here, then download a PDF or Word file.');
     await wait(token, 900);
     const summary = page('materials').querySelector('#document-editor p');
-    if (summary) await move(token, summary);
+    if (summary) {
+      if (root.clientWidth <= 1024) summary.closest('.document-stage').scrollIntoView({ block: 'start' });
+      await move(token, summary);
+    }
   }
 
   const scenes = { fill, review, rewrite, profile, documents };

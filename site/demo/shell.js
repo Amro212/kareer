@@ -25,7 +25,9 @@ function paintTabs() {
     button.type = 'button'; button.className = 'tab'; button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(tab.active));
     if (tab.kind !== 'apply') button.dataset.kareer = '';
     const label = document.createElement('span'); label.textContent = tab.title;
-    button.append(document.createElement('i'), label);
+    const compact = document.createElement('span');
+    compact.textContent = { apply: 'Job', materials: 'Docs', options: 'Profile' }[tab.kind];
+    button.append(document.createElement('i'), label, compact);
     button.onclick = () => activate(tab);
     return button;
   }));
@@ -42,6 +44,8 @@ function activate(tab) {
 function openTab(url) {
   const target = new URL(url, location.origin);
   const kind = target.pathname.startsWith(APPLY) ? 'apply' : target.pathname.includes('/materials/') ? 'materials' : 'options';
+  // Profile is the default route. A native fragment jump also scrolls the outer page.
+  if (kind === 'options' && target.hash === '#profile') target.hash = '';
   let tab = browserModel.tabs.find(item => item.kind === kind);
   if (!tab) {
     tab = { id: nextId++, kind, title: { apply: 'Northstar Labs', materials: 'Applications', options: 'Profile' }[kind], frame: document.createElement('iframe') };
