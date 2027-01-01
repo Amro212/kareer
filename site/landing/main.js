@@ -46,8 +46,12 @@ if (still.matches) {
 
 let presses = 0;
 $('#press').addEventListener('click', () => {
+  const pad = $('.stamp-pad');
+  if (pad.getBoundingClientRect().bottom > innerHeight) {
+    pad.scrollIntoView({ block: 'center', behavior: still.matches ? 'instant' : 'smooth' });
+  }
   $('#stamped').textContent = `Checked by you. ${presses++ ? 'Again.' : 'This button sends nothing.'}`;
   if (still.matches) { $('#stamp').style.opacity = 1; return; }
-  animate('#stamp', { opacity: [0, 1, 1, 1, 0], scale: [2.8, .92, 1, 1, 1] }, { duration: 2.4, times: [0, .09, .14, .88, 1], ease: 'easeOut' });
+  animate('#stamp', { opacity: [0, 1, 1, 1, 0], scale: [1.12, .96, 1, 1, 1] }, { duration: 2.4, times: [0, .09, .14, .88, 1], ease: 'easeOut' });
   animate('.ink .sheet-in', { x: [0, -7, 6, -3, 0], y: [0, 5, -3, 1, 0] }, { duration: .34, delay: .18 });
 });

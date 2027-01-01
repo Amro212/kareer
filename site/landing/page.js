@@ -95,12 +95,14 @@ function mountDemo(demo) {
     const active = button.dataset.scene === scene;
     button.setAttribute('aria-pressed', String(active)); button.classList.toggle('playing', active && playing);
     button.style.setProperty('--length', `${LENGTHS[button.dataset.scene]}s`);
-    if (active && button.parentElement.scrollWidth > button.parentElement.clientWidth) button.parentElement.scrollTo({ left: button.offsetLeft - 60, behavior: 'smooth' });
   } };
 
   function size() {
-    const width = frame.clientWidth, narrow = width < 700, inner = narrow ? Math.max(width, 430) : Math.max(1240, width), scale = width / inner, height = narrow ? 740 : 780;
-    frame.style.height = `${height * scale + 4}px`;
+    const width = frame.clientWidth, narrow = matchMedia('(max-width: 860px)').matches;
+    const inner = narrow ? Math.max(width, 360) : Math.max(1240, width);
+    const scale = width / inner;
+    frame.style.height = narrow ? '' : `${780 * scale + 4}px`;
+    const height = narrow ? frame.clientHeight / scale : 780;
     if (iframe) { iframe.style.width = `${inner}px`; iframe.style.height = `${height}px`; iframe.style.transform = `scale(${scale})`; }
   }
   function load() {

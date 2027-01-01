@@ -285,3 +285,32 @@ test('footer links and FAQ store links work without scripts on every public page
     await page.close();
   }
 });
+
+test('mobile demo controls and submit confirmation stay visible without overlapping', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 393, height: 659 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const frame = page.locator('.demo-frame');
+  const press = page.locator('#press');
+  const stamp = page.locator('#stamp');
+  for (const width of [393, 320, 430]) {
+    await page.setViewportSize({ width, height: 659 });
+    await frame.evaluate(el => {
+      el.scrollIntoView();
+      window.scrollBy(0, 100);
+    });
+    await page.evaluate(() => window.scrollBy(0, -100));
+    await expect(page.locator('.nav')).not.toBeInViewport();
+    await expect(frame).toBeInViewport({ ratio: 0.99 });
+    expect(await page.locator('.demo-scenes').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await press.evaluate(el => el.scrollIntoView({ block: 'end' }));
+    await press.click();
+    await expect(stamp).toHaveCSS('opacity', '1');
+    await expect(stamp).toBeInViewport({ ratio: 0.99 });
+    const button = await press.boundingBox();
+    const label = await stamp.boundingBox();
+    expect(label.y).toBeGreaterThan(button.y + button.height);
+    expect(Math.abs(label.x + label.width / 2 - width / 2)).toBeLessThan(2);
+  }
+});

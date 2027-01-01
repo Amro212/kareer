@@ -1028,6 +1028,11 @@ const STYLES = `
   transform: none;
 }
 
+.kr-btn:disabled:has(.kr-spin) {
+  opacity: 1;
+  cursor: progress;
+}
+
 .kr-btn-large {
   padding: 9px 16px;
   font-size: 13px;
@@ -1436,6 +1441,9 @@ input:checked + .kr-slider:before {
   background: var(--kr-signal-dim);
   color: var(--kr-signal-ink);
   border: 1px solid var(--kr-focus);
+}
+
+.kr-wf-badge-running svg {
   animation: kr-pulse-badge 1.8s ease-in-out infinite;
 }
 
