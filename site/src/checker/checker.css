@@ -110,7 +110,7 @@
 .checker-input h2 span { margin-left: 5px; }
 .checker-input .v-tabs { gap: 2px; border-radius: 10px; background: var(--paper-deep); padding: 3px; }
 .checker-input .v-tab { height: 40px; padding: 0 11px; font-size: .84rem; gap: 6px; border-radius: 8px; box-shadow: none; background: transparent; }
-.checker-input .v-tab[aria-selected="true"] { color: var(--paper); background: var(--ink); }
+:is(.checker-input, .checker-source-tabs) .v-tab[aria-selected="true"] { color: var(--paper); background: var(--ink); }
 .checker-input textarea, .checker-drop {
   width: 100%; min-height: 188px; border: 1px solid var(--v-edge); border-radius: 14px;
   background: var(--sheet); color: var(--text); font: inherit;

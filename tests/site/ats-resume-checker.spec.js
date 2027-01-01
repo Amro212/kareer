@@ -496,4 +496,8 @@ test('dark theme keeps checker inputs and the sample report readable', async ({ 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('tab', { name: 'Detected fields' }).click();
   await checkContrast();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole('button', { name: 'Use light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await checkContrast();
 });
