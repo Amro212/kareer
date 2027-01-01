@@ -1,4 +1,4 @@
-import { clamp, isDark, loop, onTheme, pointer, smooth, still } from './page.js';
+import { clamp, themeWipe, loop, onTheme, pointer, smooth, still } from './page.js';
 
 const PAGES = [
   ['Job application', 'First name', 'Last name', 'Email', 'Phone', 'Street address'],
@@ -103,7 +103,7 @@ void main() {
 }`;
 const fragment = `#version 300 es
 precision highp float;
-uniform sampler2D forms; uniform vec3 ground; uniform float dark;
+uniform sampler2D forms; uniform vec3 wipe; uniform float dark;
 in vec2 uv; in float shade, haze, back, rim, flatness; flat in float tile;
 out vec4 color;
 void main() {
@@ -112,7 +112,12 @@ void main() {
   float light = mix(.72 + .34 * shade, .97, flatness);
   vec3 day = paper * light;
   vec3 night = paper * (.2 + .34 * shade + .3 * flatness) * vec3(.9, .95, .8) + paper * vec3(.62, .85, .22) * rim * .55 * shade;
-  color = vec4(mix(mix(day, night, dark), ground, haze * .82), 1.);
+  float mode = dark;
+  if (wipe.z >= 0. && distance(gl_FragCoord.xy, wipe.xy) > wipe.z) mode = 1. - dark;
+  vec3 ground = mix(vec3(.863, .863, .796), vec3(.063, .075, .047), mode);
+  // Premultiplied alpha keeps white artwork subdued behind dark-mode text.
+  float alpha = mix(1., .28, mode);
+  color = vec4(mix(mix(day, night, mode), ground, haze * .82) * alpha, alpha);
 }`;
 
 export function storm(canvas, { hero, frame, closing }) {
@@ -125,7 +130,7 @@ export function storm(canvas, { hero, frame, closing }) {
     gl.attachShader(program, shader);
   }
   gl.linkProgram(program); gl.useProgram(program);
-  const at = Object.fromEntries(['time', 'aspect', 'intro', 'narrow', 'gather', 'release', 'regroup', 'eye', 'target', 'mouse', 'ground', 'dark'].map(name => [name, gl.getUniformLocation(program, name)]));
+  const at = Object.fromEntries(['time', 'aspect', 'intro', 'narrow', 'gather', 'release', 'regroup', 'eye', 'target', 'mouse', 'wipe', 'dark'].map(name => [name, gl.getUniformLocation(program, name)]));
 
   const columns = 6, rows = 9, grid = [], count = innerWidth < 700 ? 110 : 230;
   for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]) grid.push((x + dx) / columns - .5, (y + dy) / rows - .5);
@@ -143,7 +148,7 @@ export function storm(canvas, { hero, frame, closing }) {
   gl.enable(gl.DEPTH_TEST);
 
   const mouse = pointer(); let clock = 40, intro = still.matches ? 1 : 0, width = 0, height = 0;
-  onTheme(dark => { gl.uniform3fv(at.ground, dark ? [.063, .075, .047] : [.863, .863, .796]); gl.uniform1f(at.dark, dark ? 1 : 0); });
+  onTheme(dark => gl.uniform1f(at.dark, dark ? 1 : 0));
 
   return loop(canvas, (_, delta) => {
     const ratio = Math.min(devicePixelRatio, 1.75), w = canvas.clientWidth, h = canvas.clientHeight;
@@ -155,6 +160,12 @@ export function storm(canvas, { hero, frame, closing }) {
     intro += (1 - intro) * (1 - Math.exp(-delta * 2.1));
     clock += delta * (1 + (1 - smooth(0, .95, intro)) * 9 + Math.min(4, Math.hypot(mouse.vx, mouse.vy) * .05)) * (regroup > .5 ? .6 : 1);
     mouse.step(delta);
+    // Follow the same eased circle as the page, in bottom-left drawing-buffer coordinates.
+    if (themeWipe) {
+      const { x, y, radius, animation } = themeWipe;
+      const progress = animation?.effect.getComputedTiming().progress ?? 0;
+      gl.uniform3f(at.wipe, x * ratio, (h - y) * ratio, radius * progress * ratio);
+    } else gl.uniform3f(at.wipe, 0, 0, -1);
     gl.uniform1f(at.time, clock); gl.uniform1f(at.aspect, w / h); gl.uniform1f(at.intro, intro); gl.uniform1f(at.narrow, w < 1240 ? 1 : 0);
     gl.uniform1f(at.gather, gather); gl.uniform1f(at.release, release); gl.uniform1f(at.regroup, regroup);
     gl.uniform2f(at.eye, Math.max(.62 * w / h, eyeBox.width / h * 1.16), Math.max(.8, eyeBox.height / h * 1.2));

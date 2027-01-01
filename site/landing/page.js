@@ -13,6 +13,7 @@ export const progress = element => { const box = element.getBoundingClientRect()
 const listeners = new Set();
 export const onTheme = listener => { listeners.add(listener); listener(isDark()); };
 
+export let themeWipe;
 const toggle = document.querySelector('[data-theme-toggle]');
 const nameToggle = () => toggle.setAttribute('aria-label', isDark() ? 'Use light theme' : 'Use dark theme');
 if (toggle) nameToggle();
@@ -25,10 +26,27 @@ toggle?.addEventListener('click', () => {
   };
   if (still.matches || !document.startViewTransition) { apply(); return; }
   const box = toggle.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
-  document.startViewTransition(apply).ready.then(() => root.animate(
-    { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px at ${x}px ${y}px)`] },
-    { duration: 700, easing: 'cubic-bezier(.65,0,.2,1)', pseudoElement: '::view-transition-new(root)' },
-  )).catch(() => {});
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const wipe = { x, y, radius };
+  root.classList.add('wiping');
+  root.style.setProperty('--theme-origin', `${x}px ${y + scrollY}px`);
+  root.style.setProperty('--sky-origin', `${x}px ${y}px`);
+  const transition = document.startViewTransition(() => {
+    themeWipe = wipe;
+    apply();
+  });
+  transition.ready.then(() => {
+    wipe.animation = root.animate({ '--theme-radius': ['0px', `${radius}px`] },
+      { duration: 700, easing: 'cubic-bezier(.65,0,.2,1)', pseudoElement: '::view-transition', fill: 'forwards' });
+  }).catch(() => {});
+  transition.finished.then(() => {
+    wipe.animation?.cancel();
+    if (themeWipe !== wipe) return;
+    themeWipe = null;
+    root.classList.remove('wiping');
+    root.style.removeProperty('--theme-origin');
+    root.style.removeProperty('--sky-origin');
+  });
 });
 
 const stores = { chrome: chromeStore, firefox: firefoxStore };
@@ -171,13 +189,6 @@ function mountDemo(demo) {
   new IntersectionObserver(([entry]) => { watched = entry.isIntersecting; start(); }, { threshold: .45 }).observe(frame);
 }
 for (const demo of document.querySelectorAll('[data-demo]')) mountDemo(demo);
-
-let lastY = scrollY;
-const nav = document.querySelector('.nav');
-if (nav) {
-  addEventListener('scroll', () => { if (Math.abs(scrollY - lastY) < 6) return; nav.classList.toggle('away', scrollY > lastY && scrollY > 260); lastY = scrollY; }, { passive: true });
-  nav.addEventListener('focusin', () => nav.classList.remove('away'));
-}
 
 const brand = document.querySelector('.brand');
 if (brand?.getAttribute('href') === '#main') brand.addEventListener('click', event => { event.preventDefault(); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); });

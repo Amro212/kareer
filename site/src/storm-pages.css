@@ -66,6 +66,7 @@
 .estimate-fit { margin-top: 10px; font-weight: 650; }
 .estimator-note { margin-top: 10px; font-size: 15px; }
 .not-found { text-align: center; }
+@media (width > 860px) { .not-found { margin-top: 96px; } }
 .not-found .button { margin-top: 28px; }
 .purchase-page { display: grid; place-items: center; min-height: 100svh; }
 .purchase-card { width: min(100%, 36rem); }

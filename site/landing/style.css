@@ -119,7 +119,6 @@ details p { padding: 0 60px 28px 4px; font-size: 19px; text-wrap: pretty; }
 
 .demo-frame { aspect-ratio: 1240 / 780; --demo-width: 1240; }
 @media (max-width: 1024px), (max-height: 540px) {
-  .nav { position: absolute; }
   .show { padding: 0 0 40px; }
   .demo {
     display: grid;
